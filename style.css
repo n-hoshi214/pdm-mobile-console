@@ -207,3 +207,10 @@ html:has(#terminal-dialog[open]){overflow:hidden}
  #terminal-dialog[data-mode="workspace"] .terminal-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
  #terminal-dialog[data-mode="workspace"] #terminal-close{grid-column:1/-1}
 }
+
+/* Transparent PMC mark; application theme controls contrast independently of OS theme. */
+.logo{background:transparent;border:0}
+.logo .pmc-accent{stroke:#82b5dd}
+.logo .pmc-neutral{stroke:#e5e8ec}
+html[data-theme=light] .logo .pmc-accent{stroke:#48779c}
+html[data-theme=light] .logo .pmc-neutral{stroke:#394651}
