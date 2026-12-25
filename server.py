@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import os, json, ssl, time, secrets, re, ipaddress, http.client, urllib.parse, http.cookies, threading, pathlib, logging, collections
+import os, json, ssl, time, secrets, hashlib, re, ipaddress, http.client, urllib.parse, http.cookies, threading, pathlib, logging, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 BASE=pathlib.Path(__file__).parent
 # Deployment configuration is supplied outside the source repository.
@@ -34,9 +34,105 @@ if BIND not in ('127.0.0.1','localhost'):
 SSL=ssl.create_default_context(cafile=PDM_CA_FILE)
 SESSIONS={}; LIMIT=collections.defaultdict(list); LOCK=threading.RLock()
 logging.basicConfig(level=logging.INFO,format='%(levelname)s %(message)s')
-# Only documented PDM methods: no remote enumeration containing credentials,
-# console/shell proxy, account secrets, archive/file-content access or raw proxy.
+# Only documented PDM methods. Credential provisioning, raw shell/websocket,
+# secret-bearing remote configuration, filesystem/archive content, and other
+# sensitive control surfaces remain in the isolated official PDM workspace.
+EXTRA_READ = frozenset((
+    '/access/acl',
+    '/access/domains',
+    '/access/permission-projection',
+    '/access/permissions',
+    '/access/roles',
+    '/access/users',
+    '/access/users/{userid}',
+    '/ceph/clusters',
+    '/ceph/clusters/{cluster}/flags',
+    '/ceph/clusters/{cluster}/fs',
+    '/ceph/clusters/{cluster}/mds',
+    '/ceph/clusters/{cluster}/mgr',
+    '/ceph/clusters/{cluster}/mon',
+    '/ceph/clusters/{cluster}/osd-tree',
+    '/ceph/clusters/{cluster}/pools',
+    '/ceph/clusters/{cluster}/status',
+    '/ceph/clusters/{cluster}/summary',
+    '/config/folders',
+    '/config/views',
+    '/config/views/{id}',
+    '/nodes',
+    '/nodes/{node}/apt/changelog',
+    '/nodes/{node}/apt/history',
+    '/nodes/{node}/apt/installed-changelog',
+    '/nodes/{node}/apt/repositories',
+    '/nodes/{node}/apt/transaction-changelogs',
+    '/nodes/{node}/apt/update',
+    '/nodes/{node}/apt/update-changelogs',
+    '/nodes/{node}/apt/versions',
+    '/nodes/{node}/certificates/info',
+    '/nodes/{node}/dns',
+    '/nodes/{node}/network',
+    '/nodes/{node}/network/{iface}',
+    '/nodes/{node}/rrddata',
+    '/nodes/{node}/status',
+    '/nodes/{node}/tasks',
+    '/nodes/{node}/tasks/{upid}/log',
+    '/nodes/{node}/tasks/{upid}/status',
+    '/nodes/{node}/time',
+    '/pbs/remotes/{remote}/datastore/{datastore}/namespaces',
+    '/pbs/remotes/{remote}/datastore/{datastore}/snapshots',
+    '/pbs/remotes/{remote}/nodes/{node}/apt/changelog',
+    '/pbs/remotes/{remote}/nodes/{node}/apt/history',
+    '/pbs/remotes/{remote}/nodes/{node}/apt/installed-changelog',
+    '/pbs/remotes/{remote}/nodes/{node}/apt/repositories',
+    '/pbs/remotes/{remote}/nodes/{node}/apt/transaction-changelogs',
+    '/pbs/remotes/{remote}/nodes/{node}/apt/update',
+    '/pbs/remotes/{remote}/nodes/{node}/apt/update-changelogs',
+    '/pbs/remotes/{remote}/tasks/{upid}/log',
+    '/pve/firewall/status',
+    '/pve/remotes/{remote}/firewall/options',
+    '/pve/remotes/{remote}/firewall/rules',
+    '/pve/remotes/{remote}/nodes/{node}/apt/changelog',
+    '/pve/remotes/{remote}/nodes/{node}/apt/installed-changelog',
+    '/pve/remotes/{remote}/nodes/{node}/apt/transaction-changelogs',
+    '/pve/remotes/{remote}/nodes/{node}/apt/update-changelogs',
+    '/pve/remotes/{remote}/nodes/{node}/capabilities/qemu/cpu',
+    '/pve/remotes/{remote}/nodes/{node}/config',
+    '/pve/remotes/{remote}/nodes/{node}/sdn/vnets/{vnet}/mac-vrf',
+    '/pve/remotes/{remote}/nodes/{node}/sdn/zones/{zone}/ip-vrf',
+    '/pve/remotes/{remote}/nodes/{node}/firewall/status',
+    '/pve/remotes/{remote}/options',
+    '/pve/remotes/{remote}/tasks/{upid}/log',
+    '/remotes/remote/{id}/rrddata',
+    '/remotes/tasks/migrations',
+    '/resources/location-info',
+    '/resources/subscription',
+    '/sdn/controllers',
+    '/sdn/vnets',
+    '/sdn/zones',
+))
+EXTRA_MUTATIONS = frozenset((
+    'POST /nodes/{node}/apt/update',
+    'DELETE /nodes/{node}/tasks/{upid}',
+    'PUT /nodes/{node}/time',
+    'POST /pbs/remotes/{remote}/nodes/{node}/apt/update',
+    'POST /pbs/remotes/{remote}/status',
+    'DELETE /pbs/remotes/{remote}/tasks/{upid}',
+    'POST /pve/remotes/{remote}/bulk-action/guest/hibernate',
+    'POST /pve/remotes/{remote}/bulk-action/guest/migrate',
+    'POST /pve/remotes/{remote}/bulk-action/guest/shutdown',
+    'POST /pve/remotes/{remote}/bulk-action/guest/start',
+    'POST /pve/remotes/{remote}/nodes/{node}/status',
+    'POST /pve/remotes/{remote}/lxc/{vmid}/remote-migrate',
+    'POST /pve/remotes/{remote}/qemu/{vmid}/remote-migrate',
+    'DELETE /pve/remotes/{remote}/tasks/{upid}',
+    'POST /remotes/metric-collection/trigger',
+    'POST /config/views',
+    'PUT /config/views/{id}',
+    'DELETE /config/views/{id}',
+))
+
 def allowed(p,m):
+    if m=='GET' and p in EXTRA_READ: return True
+    if m+' '+p in EXTRA_MUTATIONS: return True
     if p in ['/version','/resources/list','/resources/status','/resources/top-entities','/remotes/status','/remotes/updates/summary','/remotes/tasks/list','/remotes/tasks/statistics','/remotes/metric-collection/status','/remotes/remote/{id}/version','/remotes/remote/{id}/package-versions']:
         return m=='GET'
     if p=='/remotes/updates/refresh' or p=='/remotes/tasks/refresh': return m=='POST'
@@ -63,14 +159,14 @@ def load_schema():
                 if allowed(p,m):
                     fs={}
                     for k,prop in fields(v.get('parameters',{})).items():
-                        if k.lower() in ('password','token','secret','key','ssh-public-keys','sshkeys','cipassword'): continue
+                        if any(s in k.lower() for s in ('password','token','secret','ticket','private-key','ssh-public-key','sshkey','cipassword')) or k.lower() in ('key','keys'): continue
                         fs[k]={a:prop[a] for a in ('description','type','optional','enum','default','minimum','maximum') if a in prop}
                     out[m+' '+p]={'path':p,'method':m,'description':v.get('description','').split('\n')[0],'params':fs}
             walk(x.get('children',[]))
     walk(tree); return out
 API=load_schema()
 def clean(v):
-    if isinstance(v,dict): return {k:clean(x) for k,x in v.items() if not any(s in k.lower() for s in ['password','secret','ticket','token','ssh-public-key','sshkey','private-key','cipassword'])}
+    if isinstance(v,dict): return {k:clean(x) for k,x in v.items() if k.lower() not in ('key','keys','license-key','subscription-key') and not any(s in k.lower() for s in ['password','secret','ticket','token','ssh-public-key','sshkey','private-key','cipassword'])}
     if isinstance(v,list): return [clean(x) for x in v]
     return v
 def upstream(method,path,params=None,session=None):
@@ -109,6 +205,20 @@ def lookup(op,params):
         if isinstance(v,(dict,list)) and len(json.dumps(v))>15000: raise ValueError('パラメーターが大きすぎます')
         if isinstance(v,bool) and entry['method'] in ('GET','DELETE'): arg[k]='1' if v else '0'
     return entry,p,arg
+
+def confirm_operation(state, method, path, args, provided):
+    """A one-time challenge tied to the precise request and session."""
+    label=method+' '+path
+    digest=hashlib.sha256(json.dumps([method,path,args],sort_keys=True,separators=(',',':'),ensure_ascii=True).encode()).hexdigest()
+    with LOCK:
+        pending=state.get('pending_confirmation')
+        if pending and pending['expires']>=time.monotonic() and pending['digest']==digest and isinstance(provided,str) and secrets.compare_digest(pending['token'],provided):
+            state.pop('pending_confirmation',None)
+            return None,label
+        token=secrets.token_urlsafe(24)
+        state['pending_confirmation']={'token':token,'digest':digest,'expires':time.monotonic()+300}
+        return token,label
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     server_version='PDMMobileConsole'
@@ -210,7 +320,8 @@ class Handler(BaseHTTPRequestHandler):
             e,path,args=lookup(body.get('operation',''),body.get('params',{}))
             method=e['method']
             if method!='GET':
-                if body.get('confirm')!=method+' '+path: return self.send(409,{'error':'対象と操作の確認が必要です','confirmation':method+' '+path})
+                challenge,label=confirm_operation(s,method,path,args,body.get('confirm'))
+                if challenge: return self.send(409,{'error':'対象と操作の確認が必要です','confirmation':challenge,'confirmation_label':label})
                 logging.info('Mutation user=%s method=%s path=%s',s['user'],method,path)
             st,data,_=upstream(method,path,args,s)
             if st==401:

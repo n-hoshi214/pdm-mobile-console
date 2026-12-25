@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), view=$('view');
 let schema=[],groups=[],remoteStatus=[],summary={},tasks=[],tab='overview',busy=false;
-let demoMode=false, pdmUiUrl='', terminalUrl='', terminalLabel='', terminalHint='', terminalLoginMode=false;
+let demoMode=false, pdmUiUrl='', terminalUrl='', terminalLabel='', terminalHint='', terminalLoginMode=false, nativeWorkspace=false;
 
 // UI translations are separate from API data and use exact string keys.
 const EN = Object.freeze({
@@ -146,7 +146,45 @@ const EN = Object.freeze({
   "ターミナルに戻る": "Return to terminal",
   "公式PDMのログインが完了したら、下の「ターミナルに戻る」を押してください。": "After signing in to the official PDM, tap Return to terminal below.",
   "模擬ログイン画面です。認証情報は入力しないでください。": "Simulated sign-in screen. Do not enter credentials.",
-  "公式PDMへログインが必要な場合は、下のボタンでPMC内にログイン画面を表示できます。権限は公式PDMに従います。": "If sign-in is required, open the official PDM login here using the button below. PDM enforces your permissions."
+  "公式PDMへログインが必要な場合は、下のボタンでPMC内にログイン画面を表示できます。権限は公式PDMに従います。": "If sign-in is required, open the official PDM login here using the button below. PDM enforces your permissions.",
+  "PMC内で公式PDM": "Official PDM workspace",
+  "公式PDM管理画面": "Official PDM administration",
+  "この画面は公式PDMです。PMC内で認証・権限・リモート登録などの管理を続けられます。必要に応じて公式PDMにログインしてください。": "This is the official PDM interface. Continue managing authentication, permissions, remotes and other settings inside PMC. Sign in to PDM if required.",
+  "これは模擬管理画面です。実環境への接続はありません。": "This is a simulated administration workspace. No live PDM is accessed.",
+  "再読み込み": "Reload",
+  "PMCへ戻る": "Return to PMC",
+  "高度な管理・認証設定にはPMC内の公式PDM管理画面も使用できます。": "For advanced administration and authentication settings, open the official PDM workspace inside PMC.",
+  "対応API操作": "Supported API operations",
+  "すべての操作": "All operations",
+  "操作カテゴリ": "Operation category",
+  "操作を選択": "Select operation",
+  "読み取り": "Read",
+  "変更操作": "Change",
+  "アクセス・権限": "Access and permissions",
+  "PDM本体": "PDM system",
+  "更新・パッケージ": "Updates and packages",
+  "バックアップ・PBS": "Backup and PBS",
+  "ネットワーク・FW": "Network and firewall",
+  "クラスタ・管理リモート": "Clusters and remotes",
+  "ビュー・フォルダ": "Views and folders",
+  "ゲスト・一括操作": "Guests and bulk actions",
+  "ホスト操作": "Host operations",
+  "タスク・ログ": "Tasks and logs",
+  "その他": "Other",
+  "JSON形式で入力": "Enter JSON",
+  "更新一覧": "Available updates",
+  "更新情報を取得": "Refresh update metadata",
+  "ホスト電源操作": "Host power action",
+  "別クラスタへ移行": "Migrate across remotes",
+  "保留中の設定": "Pending configuration",
+  "ファイアウォール": "Firewall",
+  "一時停止": "Suspend",
+  "再開": "Resume",
+  "強制停止": "Force stop",
+  "バックアップ一覧": "Backup snapshots",
+  "名前空間": "Namespaces",
+  "操作と対象・入力値を確認してください。停止・移行・削除などはサービスに影響する可能性があります。": "Review the operation, target and values. Shutdown, migration, deletion and other changes may affect services.",
+  "更新情報の確認とホスト管理": "Updates and host administration"
 });
 let language = /^ja(?:-|$)/i.test(navigator.language || '') ? 'ja' : 'en';
 try {const saved=localStorage.getItem('pdm-mobile-console-language');if(saved==='ja'||saved==='en')language=saved}catch(e){}
@@ -242,6 +280,7 @@ function openTerminal(target,label,graphical=false){
  if(!d.open)d.showModal();
 }
 function showTerminalView(){
+ nativeWorkspace=false;$('terminal-close').textContent=tr('閉じる');
  if(!terminalLabel)return;
  terminalLoginMode=false;const d=$('terminal-dialog');
  d.dataset.mode='terminal';
@@ -274,8 +313,31 @@ function showTerminalLogin(){
    $('terminal-external').href=pdmUiUrl;$('terminal-frame').src=pdmUiUrl;
  }
 }
+function openNativeWorkspace(){
+ if(!demoMode&&!pdmUiUrl){error(tr('標準PDMのURLが設定されていません。'));return}
+ closeSheets();resetTerminal();
+ nativeWorkspace=true;const d=$('terminal-dialog'),frame=$('terminal-frame');
+ d.dataset.mode='workspace';
+ $('terminal-title').textContent=tr('公式PDM管理画面');
+ $('terminal-target').textContent='PDM / ADMINISTRATION';
+ $('terminal-hint').textContent=demoMode?tr('これは模擬管理画面です。実環境への接続はありません。'):tr('この画面は公式PDMです。PMC内で認証・権限・リモート登録などの管理を続けられます。必要に応じて公式PDMにログインしてください。');
+ $('terminal-login').hidden=true;
+ $('terminal-reconnect').textContent=tr('再読み込み');$('terminal-reconnect').hidden=demoMode;
+ $('terminal-external').hidden=demoMode;
+ $('terminal-close').textContent=tr('PMCへ戻る');
+ frame.hidden=demoMode;$('terminal-demo').hidden=!demoMode;
+ if(demoMode){
+   $('terminal-demo-message').textContent=tr('これは模擬管理画面です。実環境への接続はありません。');
+   $('terminal-demo-target').textContent=tr('公式PDM管理画面');
+ }else{
+   // Only the configured, isolated native origin. No login or credentials are forwarded.
+   terminalUrl=pdmUiUrl;$('terminal-external').href=terminalUrl;frame.src=terminalUrl;
+ }
+ if(!d.open)d.showModal();
+}
+document.querySelectorAll('[data-pdm-link]').forEach(link=>link.addEventListener('click',ev=>{ev.preventDefault();openNativeWorkspace()}));
 function resetTerminal(){
- terminalUrl='';terminalLabel='';terminalHint='';terminalLoginMode=false;
+ terminalUrl='';terminalLabel='';terminalHint='';terminalLoginMode=false;nativeWorkspace=false;
  $('terminal-frame').removeAttribute('src');$('terminal-external').removeAttribute('href');
 }
 function closeTerminal(){
@@ -284,7 +346,7 @@ function closeTerminal(){
 $('terminal-close').addEventListener('click',closeTerminal);
 $('terminal-dialog').addEventListener('close',resetTerminal);
 $('terminal-login').addEventListener('click',showTerminalLogin);
-$('terminal-reconnect').addEventListener('click',()=>{if(terminalLoginMode)showTerminalView();else if(terminalUrl)$('terminal-frame').src=terminalUrl});
+$('terminal-reconnect').addEventListener('click',()=>{if(terminalLoginMode&&!nativeWorkspace)showTerminalView();else if(terminalUrl)$('terminal-frame').src=terminalUrl});
 function terminalButton(label,target,graphical=false){
  const b=button(label,()=>openTerminal(target,label,graphical),'primary terminal-launch');
  b.disabled=!demoMode&&!pdmUiUrl;
@@ -300,12 +362,15 @@ function guestTerminals(r){
  return sg(r)==='lxc'?[terminalButton(tr('LXCターミナル'),target)]:[terminalButton(tr('VM画面 (noVNC)'),target,true),terminalButton(tr('VMシリアルコンソール'),target)];
 }
 
-function hostcard(r){const c=elem('div',undefined,'card');let p=pct(r.cpu),m=pct(r.mem,number(r.maxmem));add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status)),elem('div',r.remote,'muted'),bar('CPU',p,p.toFixed(1)+'%'),bar(tr('メモリ'),m,size(r.mem)+' / '+size(r.maxmem)));if(r.maxdisk)add(c,bar(tr('ストレージ'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');add(a,hostTerminal(r));if(kind(r).includes('pbs')||r.remote==='pbs'){add(a,button(tr('詳細'),()=>detail('GET /pbs/remotes/{remote}/status',{remote:r.remote})))}else{let params={remote:r.remote,node:r.node||name(r)};add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/status',params)),button(tr('ネットワーク'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/network',params)),button(tr('更新情報'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/apt/update',params)),button(tr('履歴'),()=>metric('GET /pve/remotes/{remote}/nodes/{node}/rrddata',params)))}add(c,a);return c}
+function supportedAction(label,op,p,run=detail,cls){
+ const b=button(label,()=>run(op,p),cls);b.disabled=!entry(op);return b;
+}
+function hostcard(r){const c=elem('div',undefined,'card');let p=pct(r.cpu),m=pct(r.mem,number(r.maxmem));add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status)),elem('div',r.remote,'muted'),bar('CPU',p,p.toFixed(1)+'%'),bar(tr('メモリ'),m,size(r.mem)+' / '+size(r.maxmem)));if(r.maxdisk)add(c,bar(tr('ストレージ'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');add(a,hostTerminal(r));if(kind(r).includes('pbs')||r.remote==='pbs'){add(a,button(tr('詳細'),()=>detail('GET /pbs/remotes/{remote}/status',{remote:r.remote})),supportedAction(tr('更新一覧'),'GET /pbs/remotes/{remote}/nodes/{node}/apt/update',{remote:r.remote,node:'localhost'}),supportedAction(tr('更新情報を取得'),'POST /pbs/remotes/{remote}/nodes/{node}/apt/update',{remote:r.remote,node:'localhost'},mutate),supportedAction(tr('ホスト電源操作'),'POST /pbs/remotes/{remote}/status',{remote:r.remote},openManage,'danger'))}else{let params={remote:r.remote,node:r.node||name(r)};add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/status',params)),button(tr('ネットワーク'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/network',params)),button(tr('更新情報'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/apt/update',params)),button(tr('履歴'),()=>metric('GET /pve/remotes/{remote}/nodes/{node}/rrddata',params)),supportedAction(tr('更新情報を取得'),'POST /pve/remotes/{remote}/nodes/{node}/apt/update',params,mutate),supportedAction(tr('ファイアウォール'),'GET /pve/remotes/{remote}/nodes/{node}/firewall/options',params),supportedAction(tr('ホスト電源操作'),'POST /pve/remotes/{remote}/nodes/{node}/status',params,openManage,'danger'))}add(c,a);return c}
 function sg(r){return kind(r).includes('lxc')?'lxc':'qemu'}
 function base(r){return '/pve/remotes/{remote}/'+sg(r)+'/{vmid}'}
 function par(r){return {remote:r.remote,vmid:r.vmid||String(r.id).split('/').at(-1),node:r.node}}
-function gcard(r){const c=elem('div',undefined,'card'),st=r.status||'unknown';add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(st)),elem('div',sg(r).toUpperCase()+' · '+(r.vmid||'')+' · '+(r.node||'')+' / '+r.remote,'muted'),bar('CPU',pct(r.cpu),pct(r.cpu).toFixed(1)+'%'),bar(tr('メモリ'),pct(r.mem,r.maxmem),size(r.mem)+' / '+size(r.maxmem)));const a=elem('div',undefined,'actions'),p=par(r),b=base(r);add(a,...guestTerminals(r));add(a,button(tr('詳細'),()=>detail('GET '+b+'/status',p)),button(tr('設定'),()=>detail('GET '+b+'/config',{...p,state:'pending'})),button(tr('履歴'),()=>metric('GET '+b+'/rrddata',{remote:p.remote,vmid:p.vmid})),button(tr('スナップショット'),()=>detail('GET '+b+'/snapshot',p)),button(tr('操作設定'),()=>openManage('PUT '+b+'/config',p)),button(tr('移行'),()=>openManage('POST '+b+'/migrate',p)),button(tr('スナップショット作成'),()=>openManage('POST '+b+'/snapshot',p)));if(st==='running'){add(a,button(tr('シャットダウン'),()=>mutate('POST '+b+'/shutdown',p)),button(tr('再起動'),()=>mutate('POST '+b+'/reboot',p)))}else if(st==='stopped'){add(a,button(tr('起動'),()=>mutate('POST '+b+'/start',p),'primary'))}add(c,a);return c}
-function scard(r){const c=elem('div',undefined,'card');add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status||(r.error?'error':'online'))),elem('div',r.remote+' · '+(r.node||kind(r)),'muted'),bar(tr('容量'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');if(kind(r).includes('datastore'))add(a,terminalButton(tr('PBSシェル'),{kind:'pbs-node',remote:r.remote,node:'localhost'}),button(tr('使用履歴'),()=>metric('GET /pbs/remotes/{remote}/datastore/{datastore}/rrddata',{remote:r.remote,datastore:name(r)})));else if(r.node)add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/storage/{storage}/status',{remote:r.remote,node:r.node,storage:r.storage||name(r)})));add(c,a);return c}
+function gcard(r){const c=elem('div',undefined,'card'),st=r.status||'unknown';add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(st)),elem('div',sg(r).toUpperCase()+' · '+(r.vmid||'')+' · '+(r.node||'')+' / '+r.remote,'muted'),bar('CPU',pct(r.cpu),pct(r.cpu).toFixed(1)+'%'),bar(tr('メモリ'),pct(r.mem,r.maxmem),size(r.mem)+' / '+size(r.maxmem)));const a=elem('div',undefined,'actions'),p=par(r),b=base(r);add(a,...guestTerminals(r));add(a,button(tr('詳細'),()=>detail('GET '+b+'/status',p)),button(tr('設定'),()=>detail('GET '+b+'/config',{...p,state:'pending'})),button(tr('履歴'),()=>metric('GET '+b+'/rrddata',{remote:p.remote,vmid:p.vmid})),button(tr('スナップショット'),()=>detail('GET '+b+'/snapshot',p)),button(tr('操作設定'),()=>openManage('PUT '+b+'/config',p)),button(tr('移行'),()=>openManage('POST '+b+'/migrate',p)),button(tr('スナップショット作成'),()=>openManage('POST '+b+'/snapshot',p)),supportedAction(tr('別クラスタへ移行'),'POST '+b+'/remote-migrate',p,openManage),supportedAction(tr('保留中の設定'),'GET '+b+'/pending',p),supportedAction(tr('ファイアウォール'),'GET '+b+'/firewall/options',p));if(st==='running'){add(a,button(tr('シャットダウン'),()=>mutate('POST '+b+'/shutdown',p)),button(tr('再起動'),()=>mutate('POST '+b+'/reboot',p)),supportedAction(tr('強制停止'),'POST '+b+'/stop',p,mutate,'danger'));if(sg(r)==='qemu')add(a,supportedAction(tr('一時停止'),'POST '+b+'/suspend',p,openManage))}else if(sg(r)==='qemu'&&['paused','suspended'].includes(st)){add(a,supportedAction(tr('再開'),'POST '+b+'/resume',p,mutate,'primary'))}else if(st==='stopped'){add(a,button(tr('起動'),()=>mutate('POST '+b+'/start',p),'primary'))}add(c,a);return c}
+function scard(r){const c=elem('div',undefined,'card');add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status||(r.error?'error':'online'))),elem('div',r.remote+' · '+(r.node||kind(r)),'muted'),bar(tr('容量'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');if(kind(r).includes('datastore'))add(a,terminalButton(tr('PBSシェル'),{kind:'pbs-node',remote:r.remote,node:'localhost'}),button(tr('使用履歴'),()=>metric('GET /pbs/remotes/{remote}/datastore/{datastore}/rrddata',{remote:r.remote,datastore:name(r)})),supportedAction(tr('バックアップ一覧'),'GET /pbs/remotes/{remote}/datastore/{datastore}/snapshots',{remote:r.remote,datastore:name(r)},openManage),supportedAction(tr('名前空間'),'GET /pbs/remotes/{remote}/datastore/{datastore}/namespaces',{remote:r.remote,datastore:name(r)},openManage));else if(r.node)add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/storage/{storage}/status',{remote:r.remote,node:r.node,storage:r.storage||name(r)})));add(c,a);return c}
 function cards(rs,fn){const c=elem('div',undefined,'cards');rs.forEach(x=>c.append(fn(x)));if(!rs.length)c.append(elem('p',tr('取得できる項目がありません')));return c}
 function dt(t){return t?new Date(number(t)*1000).toLocaleString(locale()):'—'}
 function taskTable(rows){const table=elem('table'),head=elem('tr');[tr('開始'),tr('ノード'),tr('タスク'),tr('対象'),tr('結果')].forEach(x=>head.append(elem('th',x)));table.append(head);for(const t of rows){const row=elem('tr');[dt(t.starttime),t.node,t.worker_type,t.worker_id||'—'].forEach(x=>row.append(elem('td',x)));row.append(add(elem('td'),badge(t.status||(t.endtime?'unknown':'running'))));table.append(row)}return add(elem('div',undefined,'tablewrap'),table)}
@@ -352,10 +417,10 @@ function render(){
 function initializeTheme(){const theme=$('theme');let mode='dark';try{mode=localStorage.getItem('pdm-mobile-console-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){}function apply(){document.documentElement.dataset.theme=mode;theme.textContent=mode==='dark'?'LIGHT':'DARK';theme.setAttribute('aria-label',mode==='dark'?tr('ライトテーマに変更'):tr('ダークテーマに変更'))}apply();theme.addEventListener('click',()=>{mode=mode==='dark'?'light':'dark';apply();try{localStorage.setItem('pdm-mobile-console-theme',mode)}catch(e){}})}
 initializeTheme();
 
-async function update(){if(busy)return;busy=true;$('refresh').disabled=true;error('');try{const settled=await Promise.allSettled([api('GET /resources/list'),api('GET /remotes/status'),api('GET /resources/status'),api('GET /remotes/tasks/list',{limit:50})]);if(settled[0].status==='rejected')throw settled[0].reason;groups=settled[0].value||[];if(settled[1].status==='fulfilled')remoteStatus=settled[1].value||[];else error(tr('接続状態取得失敗: ')+settled[1].reason.message);if(settled[2].status==='fulfilled')summary=settled[2].value||{};if(settled[3].status==='fulfilled')tasks=settled[3].value||[];else error(tr('タスク取得失敗: ')+settled[3].reason.message);lastUpdated=new Date();connected=true;updateConnectionText();$('connection').className='pill good';render()}catch(e){if(e.status===401){showLogin();$('login-error').textContent=tr('セッションが切れました。再ログインしてください')}else error(e.message)}finally{busy=false;$('refresh').disabled=false}}
+async function update(preserveView=false){if(busy)return;busy=true;$('refresh').disabled=true;error('');try{const settled=await Promise.allSettled([api('GET /resources/list'),api('GET /remotes/status'),api('GET /resources/status'),api('GET /remotes/tasks/list',{limit:50})]);if(settled[0].status==='rejected')throw settled[0].reason;groups=settled[0].value||[];if(settled[1].status==='fulfilled')remoteStatus=settled[1].value||[];else error(tr('接続状態取得失敗: ')+settled[1].reason.message);if(settled[2].status==='fulfilled')summary=settled[2].value||{};if(settled[3].status==='fulfilled')tasks=settled[3].value||[];else error(tr('タスク取得失敗: ')+settled[3].reason.message);lastUpdated=new Date();connected=true;updateConnectionText();$('connection').className='pill good';if(preserveView!==true)render()}catch(e){if(e.status===401){showLogin();$('login-error').textContent=tr('セッションが切れました。再ログインしてください')}else error(e.message)}finally{busy=false;$('refresh').disabled=false}}
 function choose(t){tab=t;closeSheets();document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));$('mobile-more').classList.toggle('active',t==='manage');render()}
 function showLogin(){closeTerminal();pdmUiUrl='';document.body.classList.remove('logged-in');$('quickbar').hidden=true;closeSheets();$('console').hidden=true;$('login').hidden=false;$('logout').hidden=true;connected=false;lastUpdated=null;updateConnectionText();$('connection').className='pill'}
-async function showConsole(){document.body.classList.add('logged-in');$('login').hidden=true;$('console').hidden=false;$('logout').hidden=false;try{schema=await call('/schema');const settings=await call('/settings');demoMode=settings.mode==='demo';pdmUiUrl=settings.pdm_ui_url||'';$('logout').hidden=demoMode;$('mobile-logout').hidden=demoMode;document.querySelectorAll('[data-pdm-link]').forEach(a=>{if(settings.pdm_ui_url){a.href=settings.pdm_ui_url;a.hidden=false}else{a.href='#';a.hidden=true}});await update()}catch(e){showLogin();$('login-error').textContent=e.message}}
+async function showConsole(){document.body.classList.add('logged-in');$('login').hidden=true;$('console').hidden=false;$('logout').hidden=false;try{schema=await call('/schema');const settings=await call('/settings');demoMode=settings.mode==='demo';pdmUiUrl=settings.pdm_ui_url||'';$('logout').hidden=demoMode;$('mobile-logout').hidden=demoMode;document.querySelectorAll('[data-pdm-link]').forEach(a=>{if(settings.pdm_ui_url||demoMode){a.href=settings.pdm_ui_url||'#';a.hidden=false}else{a.href='#';a.hidden=true}});await update()}catch(e){showLogin();$('login-error').textContent=e.message}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;$('login-error').textContent=tr('認証中…');try{await call('/login',Object.fromEntries(new FormData(f)));f.password.value='';$('login-error').textContent='';await showConsole()}catch(err){$('login-error').textContent=err.message;f.password.value=''}finally{b.disabled=false}});
 $('logout').addEventListener('click',async()=>{try{await call('/logout',{})}finally{showLogin()}});
 $('refresh').addEventListener('click',update);document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.tab)));
@@ -364,12 +429,81 @@ function validParams(op,p){const e=entry(op);if(!e)return p;return Object.fromEn
 function output(title,obj){if(handheld()){sheetResult(title,obj);return}let d=$('detail');if(d)d.remove();d=elem('div',undefined,'card detail');d.id='detail';add(d,add(elem('div',undefined,'row'),elem('h3',title),button(tr('閉じる'),()=>d.remove())),elem('pre',JSON.stringify(obj,null,2)));view.append(d);d.scrollIntoView({block:'nearest',behavior:'smooth'})}
 async function detail(op,p){error('');try{output(op,await api(op,validParams(op,p)))}catch(e){error(e.message)}}
 async function metric(op,p){error('');try{const data=await api(op,validParams(op,{...p,timeframe:'hour',cf:'AVERAGE'}));output(tr('直近1時間のメトリクス'),data)}catch(e){error(e.message)}}
-async function mutate(op,p){p=validParams(op,p);error('');try{await api(op,p);throw new Error(tr('確認なしのリクエストが拒否されませんでした'))}catch(e){if(e.status!==409){error(e.message);return}const conf=e.extra.confirmation;$('confirm-text').textContent=conf+'\n'+JSON.stringify(p,null,2);const d=$('confirm');$('confirm-description').textContent=tr(demoMode?'対象と操作を確認してください。模擬データにのみ変更が反映されます。':'対象と操作を確認してください。実際のサーバーに変更が反映されます。');d.returnValue='cancel';d.showModal();const choice=await new Promise(resolve=>d.addEventListener('close',()=>resolve(d.returnValue),{once:true}));if(choice!=='ok')return;try{const result=await api(op,p,conf);output(tr(demoMode?'模擬操作が完了しました。実環境には変更されません。':'操作をPDMに送信しました。タスクの完了を確認してください。'),result);setTimeout(update,2500)}catch(err){error(err.message)}}}
+async function mutate(op,p){p=validParams(op,p);error('');try{await api(op,p);throw new Error(tr('確認なしのリクエストが拒否されませんでした'))}catch(e){if(e.status!==409){error(e.message);return}const conf=e.extra.confirmation;$('confirm-text').textContent=(e.extra.confirmation_label||op)+'\n'+JSON.stringify(p,null,2);const d=$('confirm');$('confirm-description').textContent=tr(demoMode?'対象と操作を確認してください。模擬データにのみ変更が反映されます。':'操作と対象・入力値を確認してください。停止・移行・削除などはサービスに影響する可能性があります。');d.returnValue='cancel';d.showModal();const choice=await new Promise(resolve=>d.addEventListener('close',()=>resolve(d.returnValue),{once:true}));if(choice!=='ok')return;try{const result=await api(op,p,conf);output(tr(demoMode?'模擬操作が完了しました。実環境には変更されません。':'操作をPDMに送信しました。タスクの完了を確認してください。'),result);setTimeout(()=>update(tab==='manage'||!!$('detail')||$('resource-sheet').open),2500)}catch(err){error(err.message)}}}
 let preselect=null;
 function openManage(op,p){preselect={op,p};choose('manage')}
-function renderManage(){const wrap=elem('div',undefined,'card'),sel=elem('select'),query=elem('input');query.placeholder=tr('操作を検索 (snapshot, migrate, config…)');let intent=preselect;preselect=null;const opts=()=>{let old=sel.value;sel.replaceChildren();for(const s of schema.filter(s=>(s.method+' '+s.path).toLowerCase().includes(query.value.toLowerCase()))){const o=elem('option',s.method+' '+s.path);o.value=o.textContent;sel.append(o)}if(intent&&Array.from(sel.options).some(o=>o.value===intent.op))sel.value=intent.op;else if(Array.from(sel.options).some(o=>o.value===old))sel.value=old;form()};const fields=elem('div'),info=elem('p',undefined,'muted');
- function form(){fields.replaceChildren();const e=entry(sel.value);if(!e){info.textContent=tr('操作が見つかりません');return}info.textContent=e.description;const required=new Set((e.path.match(/\{[^}]+\}/g)||[]).map(k=>k.slice(1,-1)));const map={...e.params};for(const k of required)map[k]??={type:'string'};const f=elem('form');for(const [k,v] of Object.entries(map)){const req=required.has(k)||!v.optional;const lab=elem('label',k+(req?' *':''));let input;if(v.enum){input=elem('select');input.append(elem('option',''));for(const opt of v.enum){const el=elem('option',opt);el.value=opt;input.append(el)}}else if(v.type==='boolean'){input=elem('select');for(const opt of ['','true','false']){const el=elem('option',opt);el.value=opt;input.append(el)}}else {input=elem(v.type==='object'||v.type==='array'?'textarea':'input');input.placeholder=(v.description||'').slice(0,130)}input.name=k;input.required=req;let init=intent?.p?.[k];if(init!==undefined)input.value=typeof init==='object'?JSON.stringify(init):String(init);lab.append(input);f.append(lab)}const b=elem('button',e.method==='GET'?tr('取得'):tr('操作を確認'),'primary');f.append(b);f.addEventListener('submit',async ev=>{ev.preventDefault();const p={};try{for(const [k,v] of new FormData(f)){if(!v)continue;const ty=map[k]?.type;p[k]=ty==='boolean'?v==='true':ty==='integer'||ty==='number'?Number(v):ty==='object'||ty==='array'?JSON.parse(v):v}if(e.method==='GET')await detail(sel.value,p);else await mutate(sel.value,p)}catch(err){error(err.message)}});fields.append(f);intent=null}
- query.addEventListener('input',opts);sel.addEventListener('change',form);add(wrap,elem('h2',tr('API詳細操作')),elem('p',tr('PDMが提供する管理機能を、現在のアカウント権限で実行できます。変更系は対象確認が必要です。アカウント・リモート認証・端末コンソールは公式PDMをご利用ください。')),query,sel,info,fields);view.append(wrap);opts()}
+function operationCategory(path){
+ if(path.startsWith('/access/'))return 'access';
+ if(path.startsWith('/ceph/'))return 'ceph';
+ if(path.startsWith('/config/views')||path.startsWith('/config/folders'))return 'views';
+ if(/\/apt\/|\/updates(?:\/|$)|package-versions/.test(path))return 'updates';
+ if(/\/tasks(?:\/|$)/.test(path))return 'tasks';
+ if(/\/firewall(?:\/|$)|\/sdn(?:\/|$)|\/network(?:\/|$)|\/dns$/.test(path))return 'network';
+ if(path.startsWith('/pbs/'))return 'pbs';
+ if(path.startsWith('/nodes/'))return 'pdm';
+ if(/\/(?:qemu|lxc|bulk-action)(?:\/|$)/.test(path)&&!path.includes('/capabilities/'))return 'guests';
+ if(path.includes('/nodes/'))return 'hosts';
+ if(path.startsWith('/remotes/')||path.startsWith('/resources/')||path.startsWith('/pve/'))return 'cluster';
+ return 'other';
+}
+function nativeWorkspaceButton(){
+ const b=button(tr('PMC内で公式PDM'),openNativeWorkspace,'primary native-workspace');
+ b.disabled=!demoMode&&!pdmUiUrl;return b;
+}
+function renderManage(){
+ const wrap=elem('div',undefined,'card'),sel=elem('select'),query=elem('input'),group=elem('select');
+ const labels={all:tr('すべての操作'),access:tr('アクセス・権限'),pdm:tr('PDM本体'),updates:tr('更新・パッケージ'),pbs:tr('バックアップ・PBS'),network:tr('ネットワーク・FW'),cluster:tr('クラスタ・管理リモート'),views:tr('ビュー・フォルダ'),guests:tr('ゲスト・一括操作'),hosts:tr('ホスト操作'),tasks:tr('タスク・ログ'),ceph:'Ceph',other:tr('その他')};
+ group.setAttribute('aria-label',tr('操作カテゴリ'));sel.setAttribute('aria-label',tr('操作を選択'));
+ query.placeholder=tr('操作を検索 (snapshot, migrate, config…)');
+ let intent=preselect;preselect=null;
+ for(const [k,label] of Object.entries(labels)){
+  const total=schema.filter(s=>k==='all'||operationCategory(s.path)===k).length;
+  if(total){const o=elem('option',label+' ('+total+')');o.value=k;group.append(o)}
+ }
+ if(intent&&entry(intent.op))group.value=operationCategory(entry(intent.op).path);
+ const fields=elem('div'),info=elem('p',undefined,'muted operation-details');
+ function opts(){
+  let old=sel.value;sel.replaceChildren();
+  const needle=query.value.toLowerCase();
+  for(const s of schema.filter(s=>(group.value==='all'||operationCategory(s.path)===group.value)&&[s.method,s.path,s.description,labels[operationCategory(s.path)]].join(' ').toLowerCase().includes(needle))){
+   const o=elem('option',s.method+' '+s.path);o.value=o.textContent;sel.append(o)
+  }
+  if(intent&&Array.from(sel.options).some(o=>o.value===intent.op))sel.value=intent.op;
+  else if(Array.from(sel.options).some(o=>o.value===old))sel.value=old;form();
+ }
+ function form(){
+  fields.replaceChildren();const e=entry(sel.value);
+  if(!e){info.textContent=tr('操作が見つかりません');return}
+  info.textContent=(e.method==='GET'?tr('読み取り'):tr('変更操作'))+' · '+e.method+' '+e.path+'\n'+e.description;
+  const required=new Set((e.path.match(/\{[^}]+\}/g)||[]).map(k=>k.slice(1,-1))),map={...e.params};
+  for(const k of required)map[k]??={type:'string'};
+  const formEl=elem('form');
+  for(const [k,v] of Object.entries(map)){
+   const req=required.has(k)||!v.optional,lab=elem('label',k+(req?' *':''));
+   let input;
+   if(v.enum){input=elem('select');input.append(elem('option',''));for(const opt of v.enum){const el=elem('option',opt);el.value=opt;input.append(el)}}
+   else if(v.type==='boolean'){input=elem('select');for(const opt of ['','true','false']){const el=elem('option',opt);el.value=opt;input.append(el)}}
+   else{
+    input=elem(v.type==='object'||v.type==='array'?'textarea':'input');
+    input.placeholder=(v.type==='object'||v.type==='array'?tr('JSON形式で入力')+' · ':'')+(v.description||'').slice(0,130);
+    if(v.type==='integer'||v.type==='number'){input.type='number';input.step=v.type==='integer'?'1':'any';if(v.minimum!==undefined)input.min=v.minimum;if(v.maximum!==undefined)input.max=v.maximum}
+   }
+   input.name=k;input.required=req;let init=intent?.p?.[k];if(init!==undefined)input.value=typeof init==='object'?JSON.stringify(init):String(init);
+   lab.append(input);formEl.append(lab)
+  }
+  const b=elem('button',e.method==='GET'?tr('取得'):tr('操作を確認'),'primary');formEl.append(b);
+  formEl.addEventListener('submit',async ev=>{
+   ev.preventDefault();const p={};
+   try{
+    for(const [k,v] of new FormData(formEl)){if(v==='')continue;const ty=map[k]?.type;p[k]=ty==='boolean'?v==='true':ty==='integer'||ty==='number'?Number(v):ty==='object'||ty==='array'?JSON.parse(v):v}
+    const op=e.method+' '+e.path;
+    if(e.method==='GET')await detail(op,p);else await mutate(op,p)
+   }catch(err){error(err.message)}
+  });fields.append(formEl);intent=null
+ }
+ query.addEventListener('input',opts);group.addEventListener('change',opts);sel.addEventListener('change',form);
+ add(wrap,elem('h2',tr('API詳細操作')),elem('p',tr('対応API操作')+': '+schema.length,'muted'),elem('p',tr('高度な管理・認証設定にはPMC内の公式PDM管理画面も使用できます。')),nativeWorkspaceButton(),group,query,sel,info,fields);view.append(wrap);opts()
+}
 const handheld=()=>matchMedia('(max-width:850px), (max-width:1100px) and (max-height:600px)').matches;
 let quickRows=[],quickType='hosts';
 function quickKey(r,type){return JSON.stringify([type,r.remote,r.id||'',r.node||'',r.vmid||'',name(r)])}

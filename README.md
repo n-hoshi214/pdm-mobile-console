@@ -16,9 +16,11 @@ English mobile interface captured in demo mode. All displayed nodes, guests and 
 - Bottom navigation and action sheets for one-handed use, light/dark themes
 - Native PDM consoles: PVE/PBS host shells, LXC terminals, VM noVNC and VM serial consoles
 - English and Japanese interface; browser language is detected initially and the chosen language is saved locally
-- Existing PDM authentication, user-specific permissions and server-side operation confirmation
+- Categorized API management: bulk guest actions and cross-remote migration, host power, PBS backup metadata, task logs, package updates, Ceph and SDN status, access/permission audit, PDM system status and views
+- Existing PDM authentication, user-specific permissions and one-time server-side confirmation bound to the exact operation and parameters
+- Full official PDM administration workspace inside PMC for functions not directly exposed by the companion UI
 
-This is an independent companion, not an official Proxmox product. The existing PDM interface remains available for functions this console does not expose (including authentication administration). It has been developed against PDM 1.2.1; compatibility with other versions requires validation.
+This is an independent companion, not an official Proxmox product. Open **Official PDM workspace** from Actions or Advanced actions for credential-sensitive functions such as user/ACL changes, passwords, remote registration, API tokens, certificate private-key upload, network configuration and other operations not directly exposed. That isolated iframe uses the official PDM UI and its own session; the companion does not forward credentials or implement a general-purpose HTTP proxy. Some native features may require opening the official interface in a separate tab, particularly browser authentication flows. It has been developed against PDM 1.2.1; compatibility with other versions requires validation.
 
 ## Language
 
@@ -39,6 +41,8 @@ python3 demo.py --bind 127.0.0.1 --port 8080
 # open http://127.0.0.1:8080
 python3 -m unittest discover -s tests -v
 node --check app.js
+# Optional offline Chromium/Chrome mobile layout regression:
+python3 tests/check_responsive.py
 ```
 
 The demo intentionally uses synthetic data. It never contacts a PDM server. Do not enter real credentials into the demo. To exercise additional supported operations in the demo, supply PDM's installed API viewer data as a local, untracked file:

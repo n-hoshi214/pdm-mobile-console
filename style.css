@@ -197,3 +197,13 @@ html:has(#terminal-dialog[open]){overflow:hidden}
   .terminal-controls{padding-top:5px}
   .terminal-controls p{margin-bottom:4px}
 }
+
+/* Full official PDM workspace stays inside the existing isolated iframe. */
+.operation-details{white-space:pre-wrap;overflow-wrap:anywhere}
+.native-workspace{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;margin-bottom:8px}
+#terminal-dialog[data-mode="workspace"] .terminal-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}
+#terminal-dialog[data-mode="workspace"] .terminal-buttons #terminal-close{grid-column:auto}
+@media(max-width:850px), (max-width:1100px) and (max-height:600px){
+ #terminal-dialog[data-mode="workspace"] .terminal-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #terminal-dialog[data-mode="workspace"] #terminal-close{grid-column:1/-1}
+}

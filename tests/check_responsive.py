@@ -64,7 +64,7 @@ async function run(w,h,lang){
   controls('#nav button,#quickbar button','navigation');
   const nav=$('nav').getBoundingClientRect(),quick=$('quickbar').getBoundingClientRect();
   result(nav.bottom<=h+1 && quick.bottom<=nav.top+1,'bottom controls do not overlap');
-  $('mobile-menu').showModal();controls('#mobile-menu button','menu');$('mobile-menu').close();
+  $('mobile-menu').querySelector('[data-pdm-link]').hidden=false;$('mobile-menu').showModal();controls('#mobile-menu button,#mobile-menu a','menu');$('mobile-menu').close();
   $('resource-sheet-body').innerHTML='<div class="card"><div class="actions"></div></div>';
   for(const s of ['詳細','VMシリアルコンソール','VM画面 (noVNC)','スナップショット作成','シャットダウン','操作設定']){
     const b=d.createElement('button');b.textContent=label(s);$('resource-sheet-body').querySelector('.actions').append(b);
@@ -80,6 +80,11 @@ async function run(w,h,lang){
   $('terminal-reconnect').textContent=label('ターミナルに戻る');
   $('terminal-hint').textContent=label('公式PDMのログインが完了したら、下の「ターミナルに戻る」を押してください。');
   controls('.terminal-buttons button,.terminal-buttons a','native login');
+  $('terminal-dialog').dataset.mode='workspace';
+  $('terminal-reconnect').textContent=label('再読み込み');$('terminal-close').textContent=label('PMCへ戻る');
+  $('terminal-hint').textContent=label('この画面は公式PDMです。PMC内で認証・権限・リモート登録などの管理を続けられます。必要に応じて公式PDMにログインしてください。');
+  controls('.terminal-buttons button,.terminal-buttons a','workspace');
+  result($('terminal-body').getBoundingClientRect().height>=80,'workspace viewer room');
   $('terminal-dialog').close();frame.remove();
 }
 (async()=>{for(const [w,h] of sizes)for(const lang of ['ja','en'])await run(w,h,lang);

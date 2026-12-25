@@ -68,6 +68,41 @@ class TestConsole(unittest.TestCase):
     n=len(self.calls);status,data,_=self.req('/api',p,cookie)
     self.assertEqual(status,409);self.assertEqual(len(self.calls),n)
     p['confirm']=data['confirmation'];self.assertEqual(self.req('/api',p,cookie)[0],200)
+ def test_expanded_operations(self):
+    cookie=self.log_in()
+    schema=self.req('/schema',cookie=cookie)[1]
+    self.assertIn('GET /pbs/remotes/{remote}/datastore/{datastore}/snapshots',{x['method']+' '+x['path'] for x in schema})
+    p={'operation':'GET /pbs/remotes/{remote}/datastore/{datastore}/snapshots','params':{'remote':'demo','datastore':'backup'}}
+    self.assertEqual(self.req('/api',p,cookie)[0],200)
+    self.assertEqual(self.calls[-1],('GET','/pbs/remotes/demo/datastore/backup/snapshots'))
+    for method,path,params in [
+       ('POST','/pve/remotes/{remote}/bulk-action/guest/start',{'remote':'demo','vms':[101,102]}),
+       ('POST','/pve/remotes/{remote}/qemu/{vmid}/remote-migrate',{'remote':'demo','vmid':101,'target':'demo2','target-bridge':['vmbr0:vmbr0'],'target-storage':['local:local']}),
+       ('DELETE','/pve/remotes/{remote}/tasks/{upid}',{'remote':'demo','upid':'UPID:demo:123:'}),
+       ('POST','/nodes/{node}/apt/update',{'node':'localhost'})]:
+        p={'operation':method+' '+path,'params':params}
+        n=len(self.calls);status,data,_=self.req('/api',p,cookie)
+        self.assertEqual(status,409);self.assertEqual(len(self.calls),n)
+        p['confirm']=data['confirmation'];self.assertEqual(self.req('/api',p,cookie)[0],200)
+        self.assertEqual(len(self.calls),n+1)
+        self.assertEqual(self.req('/api',p,cookie)[0],409)
+        self.assertEqual(len(self.calls),n+1)
+ def test_confirmation_cannot_be_reused_with_different_parameters(self):
+    cookie=self.log_in()
+    p={'operation':'POST /pve/remotes/{remote}/bulk-action/guest/start','params':{'remote':'demo','vms':[101]}}
+    status,data,_=self.req('/api',p,cookie)
+    self.assertEqual(status,409);self.assertEqual(data['confirmation_label'],'POST /pve/remotes/demo/bulk-action/guest/start')
+    n=len(self.calls);p['confirm']=data['confirmation'];p['params']['vms']=[102]
+    self.assertEqual(self.req('/api',p,cookie)[0],409);self.assertEqual(len(self.calls),n)
+ def test_sensitive_operations_still_blocked(self):
+    cookie=self.log_in()
+    for op,params in [
+      ('POST /access/users/{userid}/token/{token-name}',{'userid':'demo@pam','token-name':'dummy'}),
+      ('POST /nodes/{node}/certificates/custom',{'node':'localhost','certificates':'dummy','key':'dummy'}),
+      ('POST /pve/remotes/{remote}/nodes/{node}/termproxy',{'remote':'demo','node':'demo-node'}),
+      ('GET /access/users',{'include_tokens':True})]:
+      n=len(self.calls);self.assertEqual(self.req('/api',{'operation':op,'params':params},cookie)[0],400);self.assertEqual(len(self.calls),n)
+    self.assertEqual(server.clean({'key':'secret','subscription-key':'secret','nested':{'api-token':'secret','status':'ok'}}),{'nested':{'status':'ok'}})
  def test_no_credential_or_path_exposure(self):
     cookie=self.log_in()
     for path,params in [('GET /remotes/remote/{id}/config',{'id':'demo'}),('GET /pve/remotes/{remote}/qemu/{vmid}/status',{'remote':'../abc','vmid':999})]:

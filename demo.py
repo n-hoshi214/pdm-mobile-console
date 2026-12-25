@@ -15,6 +15,7 @@ DATA=[{'remote':'demo-pve','resources':[
     {'type':'pve-storage','storage':'demo-local','node':'demo-node-01','status':'available','disk':43*2**30,'maxdisk':200*2**30}
 ]},{'remote':'demo-pbs','resources':[{'type':'pbs-node','node':'localhost','name':'demo-backup-host','status':'online','cpu':0.03,'mem':2*2**30,'maxmem':8*2**30},{'type':'pbs-datastore','name':'demo-backups','disk':100*2**30,'maxdisk':500*2**30}]}]
 LOCK=threading.RLock()
+DEMO_CONFIRM={}
 class Demo(BaseHTTPRequestHandler):
     server_version='PDMMobileConsoleDemo'
     def send_json(self,code,data):
@@ -53,14 +54,16 @@ class Demo(BaseHTTPRequestHandler):
             entry,path,args=app.lookup(operation,params)
             method=entry['method']
             if method!='GET':
-                confirmation=method+' '+path
-                if body.get('confirm')!=confirmation:return self.send_json(409,{'error':'DEMO: 操作確認','confirmation':confirmation})
+                confirmation,label=app.confirm_operation(DEMO_CONFIRM,method,path,args,body.get('confirm'))
+                if confirmation:return self.send_json(409,{'error':'DEMO: 操作確認','confirmation':confirmation,'confirmation_label':label})
                 # Simulate power commands only in the in-memory demo, never call PDM.
                 if path.rsplit('/',1)[-1] in ('start','shutdown','stop','reboot'):
+                    targets={str(v) for v in params.get('vms',[])} if isinstance(params.get('vms'),list) else set()
+                    if params.get('vmid') is not None: targets.add(str(params['vmid']))
                     with LOCK:
                         for g in DATA:
                             for r in g['resources']:
-                                if str(r.get('vmid',''))==str(params.get('vmid','')) and g['remote']==params.get('remote'):
+                                if r.get('vmid') is not None and str(r['vmid']) in targets and g['remote']==params.get('remote'):
                                     r['status']='running' if path.endswith(('/start','/reboot')) else 'stopped'
                 return self.send_json(200,{'data':{'mode':'demo','message':'模擬操作のみ。実環境への接続はありません','operation':operation}})
             return self.send_json(200,{'data':{'mode':'demo','operation':operation,'params':params,'status':'ok'}})
