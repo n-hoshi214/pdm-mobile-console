@@ -35,6 +35,7 @@ const EN = Object.freeze({
   "操作": "Actions",
   "詳細 ▸": "Details ▸",
   "閉じる": "Close",
+  "戻る": "Back",
   "該当するリソースがありません": "No matching resources",
   "名前・ID・ホストで検索": "Search by name, ID or host",
   "ゲスト検索": "Search guests",
@@ -538,9 +539,47 @@ function fillQuick(rows,type){
  if(Array.from(sel.options).some(o=>o.value===prev))sel.value=prev;
  const avail=quickRows.length>0;sel.hidden=!avail;$('quick-open').hidden=!avail;$('quickbar').hidden=!document.body.classList.contains('logged-in')
 }
-function openSheet(r,type){const d=$('resource-sheet'),body=$('resource-sheet-body');$('resource-sheet-title').textContent=name(r);body.replaceChildren(type==='guests'?gcard(r):type==='storage'&&!pbsNode(r)?scard(r):hostcard(r));if(!d.open)d.showModal()}
-function sheetResult(title,obj){const d=$('resource-sheet'),body=$('resource-sheet-body');$('resource-sheet-title').textContent=tr('操作結果');body.replaceChildren(elem('h3',title),elem('pre',JSON.stringify(obj,null,2)));if(!d.open)d.showModal()}
-function closeSheets(){for(const id of ['resource-sheet','mobile-menu']){const d=$(id);if(d.open)d.close()}}
+// Keep the actual action panel (including its handlers) while a result is shown.
+let sheetHasResource=false,sheetParent=null;
+function setSheetBack(visible){
+ $('resource-sheet-back').hidden=!visible;
+ $('resource-sheet-close').classList.toggle('full',!visible);
+}
+function resetSheetNavigation(){
+ sheetHasResource=false;sheetParent=null;setSheetBack(false);
+}
+function openSheet(r,type){
+ const d=$('resource-sheet'),body=$('resource-sheet-body');
+ resetSheetNavigation();sheetHasResource=true;
+ $('resource-sheet-title').textContent=name(r);
+ body.replaceChildren(type==='guests'?gcard(r):type==='storage'&&!pbsNode(r)?scard(r):hostcard(r));
+ if(!d.open)d.showModal();d.scrollTop=0;
+}
+function sheetResult(title,obj){
+ const d=$('resource-sheet'),body=$('resource-sheet-body');
+ if(!d.open)resetSheetNavigation();
+ if(d.open&&sheetHasResource&&!sheetParent){
+  sheetParent={title:$('resource-sheet-title').textContent,children:Array.from(body.childNodes),scrollTop:d.scrollTop,focus:document.activeElement};
+ }
+ sheetHasResource=false;
+ $('resource-sheet-title').textContent=tr('操作結果');
+ body.replaceChildren(elem('h3',title),elem('pre',JSON.stringify(obj,null,2)));
+ setSheetBack(!!sheetParent);if(!d.open)d.showModal();d.scrollTop=0;
+}
+function backToSheet(){
+ const d=$('resource-sheet'),body=$('resource-sheet-body');
+ if(!d.open||!sheetParent)return;
+ const parent=sheetParent;sheetParent=null;sheetHasResource=true;
+ $('resource-sheet-title').textContent=parent.title;body.replaceChildren(...parent.children);
+ setSheetBack(false);
+ if(parent.focus&&body.contains(parent.focus))parent.focus.focus({preventScroll:true});
+ else $('resource-sheet-close').focus({preventScroll:true});
+ d.scrollTop=parent.scrollTop;
+}
+function closeResourceSheet(){
+ const d=$('resource-sheet');resetSheetNavigation();if(d.open)d.close();
+}
+function closeSheets(){closeResourceSheet();const d=$('mobile-menu');if(d.open)d.close()}
 $('mobile-more').addEventListener('click',()=>{$('mobile-menu').showModal()});
 $('mobile-menu-close').addEventListener('click',()=>$('mobile-menu').close());
 $('mobile-manage').addEventListener('click',()=>{closeSheets();choose('manage')});
@@ -549,7 +588,9 @@ $('mobile-theme').addEventListener('click',()=>{$('theme').click();closeSheets()
 $('mobile-logout').addEventListener('click',()=>{closeSheets();$('logout').click()});
 $('quick-refresh').addEventListener('click',()=>update());
 $('quick-open').addEventListener('click',()=>{const r=quickRows.find(x=>quickKey(x,quickType)===$('quick-target').value);if(r)openSheet(r,quickType)});
-$('resource-sheet-close').addEventListener('click',()=>$('resource-sheet').close());
+$('resource-sheet-back').addEventListener('click',backToSheet);
+$('resource-sheet-close').addEventListener('click',closeResourceSheet);
+$('resource-sheet').addEventListener('close',()=>{if(!$('resource-sheet').open)resetSheetNavigation()});
 matchMedia('(max-width:850px), (max-width:1100px) and (max-height:600px)').addEventListener('change',e=>{if(!e.matches)closeSheets()});
 
 applyLanguage();
