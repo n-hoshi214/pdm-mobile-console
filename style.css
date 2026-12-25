@@ -122,3 +122,22 @@ html:has(#terminal-dialog[open]){overflow:hidden}
 @media(max-width:850px){#terminal-dialog{width:100%;max-width:100%}}
 
 #terminal-dialog[data-mode="login"] #terminal-reconnect{grid-column:1/3}
+
+/* Keep button labels inside their touch targets in both supported languages. */
+.terminal-buttons button,.terminal-buttons a,.actions button,.sheet-actions button,
+.sheet-body button,.sheet-body a,#confirm button {
+  min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+  word-break:normal;line-height:1.25;text-align:center;
+}
+.terminal-buttons button,.terminal-buttons a{min-height:44px;height:auto;padding:7px 8px}
+@media(max-width:850px){
+  button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  body.logged-in #nav button{min-width:0;overflow-wrap:anywhere}
+  #quickbar #quick-open{flex:0 1 auto;max-width:42%;min-width:0;white-space:normal;line-height:1.25}
+  #quickbar #quick-refresh{flex:0 0 44px}
+  #resource-sheet .actions button,#mobile-menu .sheet-body button,#mobile-menu .sheet-body a{min-width:0;overflow-wrap:anywhere;line-height:1.25}
+  .terminal-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .terminal-buttons button,.terminal-buttons a{font-size:12px;min-height:44px}
+  #terminal-dialog[data-mode="login"] #terminal-reconnect{grid-column:1/-1}
+  #terminal-dialog .terminal-buttons #terminal-close{grid-column:-2/-1}
+}
