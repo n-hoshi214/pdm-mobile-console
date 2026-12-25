@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), view=$('view');
 let schema=[],groups=[],remoteStatus=[],summary={},tasks=[],tab='overview',busy=false;
-let demoMode=false;
+let demoMode=false, pdmUiUrl='', terminalUrl='';
 
 // UI translations are separate from API data and use exact string keys.
 const EN = Object.freeze({
@@ -124,7 +124,23 @@ const EN = Object.freeze({
   "PDMとの通信に失敗しました。時間をおいて再試行してください": "Communication with PDM failed. Try again later.",
   "DEMO: ログイン情報を入力しないでください": "DEMO: Do not enter login credentials.",
   "DEMO: 操作確認": "DEMO: Confirm action",
-  "模擬操作が完了しました。実環境には変更されません。": "Demo action completed. No live resources were changed."
+  "模擬操作が完了しました。実環境には変更されません。": "Demo action completed. No live resources were changed.",
+  "コンソール": "Console",
+  "ホストシェル": "Host shell",
+  "PBSシェル": "PBS shell",
+  "LXCターミナル": "LXC terminal",
+  "VMシリアルコンソール": "VM serial console",
+  "VM画面 (noVNC)": "VM display (noVNC)",
+  "公式PDMにログイン": "Sign in to PDM",
+  "再接続": "Reconnect",
+  "別タブ": "New tab",
+  "これは模擬コンソールです。実環境への接続やコマンド実行はありません。": "This is a simulated console. No live resources are accessed and no commands are executed.",
+  "公式PDMにログインしてから再接続してください。権限は公式PDMに従います。": "Sign in to the official PDM, then reconnect. PDM enforces your permissions.",
+  "VMのシリアルコンソールにはゲストのシリアルポート設定が必要です。": "A serial console requires a serial port configured on the VM.",
+  "標準PDMのURLが設定されていません。": "The native PDM URL is not configured.",
+  "この対象のコンソールは使用できません。": "The console is unavailable for this resource.",
+  "接続対象": "Target",
+  "模擬コンソール": "Demo console"
 });
 let language = /^ja(?:-|$)/i.test(navigator.language || '') ? 'ja' : 'en';
 try {const saved=localStorage.getItem('pdm-mobile-console-language');if(saved==='ja'||saved==='en')language=saved}catch(e){}
@@ -186,12 +202,70 @@ const name=r=>r.name||r.node||r.storage||r.datastore||r.hostname||r.id||'—';
 function heading(title){return elem('h2',title)}
 function section(title){return add(elem('div',undefined,'sectionhead'),heading(title))}
 function stats(label,v,note){return add(elem('div',undefined,'card'),elem('div',label,'label'),elem('div',v,'value'),elem('div',note,'muted'))}
-function hostcard(r){const c=elem('div',undefined,'card');let p=pct(r.cpu),m=pct(r.mem,number(r.maxmem));add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status)),elem('div',r.remote,'muted'),bar('CPU',p,p.toFixed(1)+'%'),bar(tr('メモリ'),m,size(r.mem)+' / '+size(r.maxmem)));if(r.maxdisk)add(c,bar(tr('ストレージ'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');if(kind(r).includes('pbs')||r.remote==='pbs'){add(a,button(tr('詳細'),()=>detail('GET /pbs/remotes/{remote}/status',{remote:r.remote})))}else{let params={remote:r.remote,node:r.node||name(r)};add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/status',params)),button(tr('ネットワーク'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/network',params)),button(tr('更新情報'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/apt/update',params)),button(tr('履歴'),()=>metric('GET /pve/remotes/{remote}/nodes/{node}/rrddata',params)))}add(c,a);return c}
+
+// Build only documented native PDM viewer URLs. No command, cookie or credential is forwarded.
+function makeConsoleUrl(baseUrl,target,graphical=false){
+ const url=new URL(baseUrl);
+ if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw new Error('Invalid native PDM URL');
+ const safeId=s=>typeof s==='string'&&/^[A-Za-z0-9_.-]+$/.test(s)&&s!=='.'&&s!=='..';
+ if(!safeId(target.remote))throw new Error('Invalid remote');
+ let node=target.kind==='pbs-node'?'localhost':target.node;
+ if(!safeId(node))throw new Error('Invalid node');
+ const p=new URLSearchParams({node,'remote':target.remote,'remote-type':target.kind==='pbs-node'?'pbs':'pve'});
+ if(target.kind==='pve-node'||target.kind==='pbs-node'){p.set('console','shell');p.set('cmd','login');p.set('xtermjs','1')}
+ else if(target.kind==='lxc'||target.kind==='qemu'){
+  const vmid=String(target.vmid);
+  if(!/^[1-9][0-9]{0,8}$/.test(vmid))throw new Error('Invalid guest ID');
+  p.set('console',target.kind==='qemu'?'kvm':'lxc');p.set('vmid',vmid);p.set(target.kind==='qemu'&&graphical?'novnc':'xtermjs','1')
+ }else throw new Error('Unsupported console type');
+ url.search=p.toString();
+ return url.href;
+}
+function openTerminal(target,label,graphical=false){
+ if(!demoMode&&!pdmUiUrl){error(tr('標準PDMのURLが設定されていません。'));return}
+ let url;
+ try{url=makeConsoleUrl(demoMode?'https://demo.example.invalid/':pdmUiUrl,target,graphical)}catch(e){error(tr('この対象のコンソールは使用できません。'));return}
+ closeSheets();
+ const d=$('terminal-dialog'),frame=$('terminal-frame'),login=$('terminal-login'),external=$('terminal-external'),reconnect=$('terminal-reconnect');
+ $('terminal-title').textContent=label;
+ $('terminal-target').textContent=target.remote+' / '+(target.kind==='pbs-node'?'localhost':target.node)+(target.vmid?' / '+target.vmid:'');
+ $('terminal-hint').textContent=demoMode?tr('これは模擬コンソールです。実環境への接続やコマンド実行はありません。'):tr('公式PDMにログインしてから再接続してください。権限は公式PDMに従います。')+(target.kind==='qemu'&&!graphical?' '+tr('VMのシリアルコンソールにはゲストのシリアルポート設定が必要です。'):'');
+ for(const e of [login,external,reconnect])e.hidden=demoMode;
+ frame.hidden=demoMode;$('terminal-demo').hidden=!demoMode;
+ terminalUrl=demoMode?'':url;
+ if(demoMode){$('terminal-demo-target').textContent=tr('接続対象')+': '+$('terminal-target').textContent+'\n'+label}
+ else{login.href=pdmUiUrl;external.href=url;frame.src=url}
+ if(!d.open)d.showModal();
+}
+function closeTerminal(){
+ const d=$('terminal-dialog');
+ if(d.open)d.close();
+ terminalUrl='';$('terminal-frame').removeAttribute('src');$('terminal-login').removeAttribute('href');$('terminal-external').removeAttribute('href');
+}
+$('terminal-close').addEventListener('click',closeTerminal);
+$('terminal-dialog').addEventListener('close',()=>{terminalUrl='';$('terminal-frame').removeAttribute('src');$('terminal-login').removeAttribute('href');$('terminal-external').removeAttribute('href')});
+$('terminal-reconnect').addEventListener('click',()=>{if(terminalUrl)$('terminal-frame').src=terminalUrl});
+function terminalButton(label,target,graphical=false){
+ const b=button(label,()=>openTerminal(target,label,graphical),'primary terminal-launch');
+ b.disabled=!demoMode&&!pdmUiUrl;
+ return b;
+}
+function hostTerminal(r){
+ const isPbs=kind(r)==='pbs-node'||r.remote==='pbs';
+ return terminalButton(isPbs?tr('PBSシェル'):tr('ホストシェル'),{kind:isPbs?'pbs-node':'pve-node',remote:r.remote,node:r.node||name(r)});
+}
+function guestTerminals(r){
+ if(r.template===true||r.template===1||r.template==='1'||r.status==='stopped')return [];
+ const target={kind:sg(r),remote:r.remote,node:r.node,vmid:r.vmid};
+ return sg(r)==='lxc'?[terminalButton(tr('LXCターミナル'),target)]:[terminalButton(tr('VM画面 (noVNC)'),target,true),terminalButton(tr('VMシリアルコンソール'),target)];
+}
+
+function hostcard(r){const c=elem('div',undefined,'card');let p=pct(r.cpu),m=pct(r.mem,number(r.maxmem));add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status)),elem('div',r.remote,'muted'),bar('CPU',p,p.toFixed(1)+'%'),bar(tr('メモリ'),m,size(r.mem)+' / '+size(r.maxmem)));if(r.maxdisk)add(c,bar(tr('ストレージ'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');add(a,hostTerminal(r));if(kind(r).includes('pbs')||r.remote==='pbs'){add(a,button(tr('詳細'),()=>detail('GET /pbs/remotes/{remote}/status',{remote:r.remote})))}else{let params={remote:r.remote,node:r.node||name(r)};add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/status',params)),button(tr('ネットワーク'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/network',params)),button(tr('更新情報'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/apt/update',params)),button(tr('履歴'),()=>metric('GET /pve/remotes/{remote}/nodes/{node}/rrddata',params)))}add(c,a);return c}
 function sg(r){return kind(r).includes('lxc')?'lxc':'qemu'}
 function base(r){return '/pve/remotes/{remote}/'+sg(r)+'/{vmid}'}
 function par(r){return {remote:r.remote,vmid:r.vmid||String(r.id).split('/').at(-1),node:r.node}}
-function gcard(r){const c=elem('div',undefined,'card'),st=r.status||'unknown';add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(st)),elem('div',sg(r).toUpperCase()+' · '+(r.vmid||'')+' · '+(r.node||'')+' / '+r.remote,'muted'),bar('CPU',pct(r.cpu),pct(r.cpu).toFixed(1)+'%'),bar(tr('メモリ'),pct(r.mem,r.maxmem),size(r.mem)+' / '+size(r.maxmem)));const a=elem('div',undefined,'actions'),p=par(r),b=base(r);add(a,button(tr('詳細'),()=>detail('GET '+b+'/status',p)),button(tr('設定'),()=>detail('GET '+b+'/config',{...p,state:'pending'})),button(tr('履歴'),()=>metric('GET '+b+'/rrddata',{remote:p.remote,vmid:p.vmid})),button(tr('スナップショット'),()=>detail('GET '+b+'/snapshot',p)),button(tr('操作設定'),()=>openManage('PUT '+b+'/config',p)),button(tr('移行'),()=>openManage('POST '+b+'/migrate',p)),button(tr('スナップショット作成'),()=>openManage('POST '+b+'/snapshot',p)));if(st==='running'){add(a,button(tr('シャットダウン'),()=>mutate('POST '+b+'/shutdown',p)),button(tr('再起動'),()=>mutate('POST '+b+'/reboot',p)))}else if(st==='stopped'){add(a,button(tr('起動'),()=>mutate('POST '+b+'/start',p),'primary'))}add(c,a);return c}
-function scard(r){const c=elem('div',undefined,'card');add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status||(r.error?'error':'online'))),elem('div',r.remote+' · '+(r.node||kind(r)),'muted'),bar(tr('容量'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');if(kind(r).includes('datastore'))add(a,button(tr('使用履歴'),()=>metric('GET /pbs/remotes/{remote}/datastore/{datastore}/rrddata',{remote:r.remote,datastore:name(r)})));else if(r.node)add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/storage/{storage}/status',{remote:r.remote,node:r.node,storage:r.storage||name(r)})));add(c,a);return c}
+function gcard(r){const c=elem('div',undefined,'card'),st=r.status||'unknown';add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(st)),elem('div',sg(r).toUpperCase()+' · '+(r.vmid||'')+' · '+(r.node||'')+' / '+r.remote,'muted'),bar('CPU',pct(r.cpu),pct(r.cpu).toFixed(1)+'%'),bar(tr('メモリ'),pct(r.mem,r.maxmem),size(r.mem)+' / '+size(r.maxmem)));const a=elem('div',undefined,'actions'),p=par(r),b=base(r);add(a,...guestTerminals(r));add(a,button(tr('詳細'),()=>detail('GET '+b+'/status',p)),button(tr('設定'),()=>detail('GET '+b+'/config',{...p,state:'pending'})),button(tr('履歴'),()=>metric('GET '+b+'/rrddata',{remote:p.remote,vmid:p.vmid})),button(tr('スナップショット'),()=>detail('GET '+b+'/snapshot',p)),button(tr('操作設定'),()=>openManage('PUT '+b+'/config',p)),button(tr('移行'),()=>openManage('POST '+b+'/migrate',p)),button(tr('スナップショット作成'),()=>openManage('POST '+b+'/snapshot',p)));if(st==='running'){add(a,button(tr('シャットダウン'),()=>mutate('POST '+b+'/shutdown',p)),button(tr('再起動'),()=>mutate('POST '+b+'/reboot',p)))}else if(st==='stopped'){add(a,button(tr('起動'),()=>mutate('POST '+b+'/start',p),'primary'))}add(c,a);return c}
+function scard(r){const c=elem('div',undefined,'card');add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status||(r.error?'error':'online'))),elem('div',r.remote+' · '+(r.node||kind(r)),'muted'),bar(tr('容量'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');if(kind(r).includes('datastore'))add(a,terminalButton(tr('PBSシェル'),{kind:'pbs-node',remote:r.remote,node:'localhost'}),button(tr('使用履歴'),()=>metric('GET /pbs/remotes/{remote}/datastore/{datastore}/rrddata',{remote:r.remote,datastore:name(r)})));else if(r.node)add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/storage/{storage}/status',{remote:r.remote,node:r.node,storage:r.storage||name(r)})));add(c,a);return c}
 function cards(rs,fn){const c=elem('div',undefined,'cards');rs.forEach(x=>c.append(fn(x)));if(!rs.length)c.append(elem('p',tr('取得できる項目がありません')));return c}
 function dt(t){return t?new Date(number(t)*1000).toLocaleString(locale()):'—'}
 function taskTable(rows){const table=elem('table'),head=elem('tr');[tr('開始'),tr('ノード'),tr('タスク'),tr('対象'),tr('結果')].forEach(x=>head.append(elem('th',x)));table.append(head);for(const t of rows){const row=elem('tr');[dt(t.starttime),t.node,t.worker_type,t.worker_id||'—'].forEach(x=>row.append(elem('td',x)));row.append(add(elem('td'),badge(t.status||(t.endtime?'unknown':'running'))));table.append(row)}return add(elem('div',undefined,'tablewrap'),table)}
@@ -240,8 +314,8 @@ initializeTheme();
 
 async function update(){if(busy)return;busy=true;$('refresh').disabled=true;error('');try{const settled=await Promise.allSettled([api('GET /resources/list'),api('GET /remotes/status'),api('GET /resources/status'),api('GET /remotes/tasks/list',{limit:50})]);if(settled[0].status==='rejected')throw settled[0].reason;groups=settled[0].value||[];if(settled[1].status==='fulfilled')remoteStatus=settled[1].value||[];else error(tr('接続状態取得失敗: ')+settled[1].reason.message);if(settled[2].status==='fulfilled')summary=settled[2].value||{};if(settled[3].status==='fulfilled')tasks=settled[3].value||[];else error(tr('タスク取得失敗: ')+settled[3].reason.message);lastUpdated=new Date();connected=true;updateConnectionText();$('connection').className='pill good';render()}catch(e){if(e.status===401){showLogin();$('login-error').textContent=tr('セッションが切れました。再ログインしてください')}else error(e.message)}finally{busy=false;$('refresh').disabled=false}}
 function choose(t){tab=t;closeSheets();document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));$('mobile-more').classList.toggle('active',t==='manage');render()}
-function showLogin(){document.body.classList.remove('logged-in');$('quickbar').hidden=true;closeSheets();$('console').hidden=true;$('login').hidden=false;$('logout').hidden=true;connected=false;lastUpdated=null;updateConnectionText();$('connection').className='pill'}
-async function showConsole(){document.body.classList.add('logged-in');$('login').hidden=true;$('console').hidden=false;$('logout').hidden=false;try{schema=await call('/schema');const settings=await call('/settings');demoMode=settings.mode==='demo';$('logout').hidden=demoMode;$('mobile-logout').hidden=demoMode;document.querySelectorAll('[data-pdm-link]').forEach(a=>{if(settings.pdm_ui_url){a.href=settings.pdm_ui_url;a.hidden=false}else{a.href='#';a.hidden=true}});await update()}catch(e){showLogin();$('login-error').textContent=e.message}}
+function showLogin(){closeTerminal();pdmUiUrl='';document.body.classList.remove('logged-in');$('quickbar').hidden=true;closeSheets();$('console').hidden=true;$('login').hidden=false;$('logout').hidden=true;connected=false;lastUpdated=null;updateConnectionText();$('connection').className='pill'}
+async function showConsole(){document.body.classList.add('logged-in');$('login').hidden=true;$('console').hidden=false;$('logout').hidden=false;try{schema=await call('/schema');const settings=await call('/settings');demoMode=settings.mode==='demo';pdmUiUrl=settings.pdm_ui_url||'';$('logout').hidden=demoMode;$('mobile-logout').hidden=demoMode;document.querySelectorAll('[data-pdm-link]').forEach(a=>{if(settings.pdm_ui_url){a.href=settings.pdm_ui_url;a.hidden=false}else{a.href='#';a.hidden=true}});await update()}catch(e){showLogin();$('login-error').textContent=e.message}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;$('login-error').textContent=tr('認証中…');try{await call('/login',Object.fromEntries(new FormData(f)));f.password.value='';$('login-error').textContent='';await showConsole()}catch(err){$('login-error').textContent=err.message;f.password.value=''}finally{b.disabled=false}});
 $('logout').addEventListener('click',async()=>{try{await call('/logout',{})}finally{showLogin()}});
 $('refresh').addEventListener('click',update);document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.tab)));
@@ -281,4 +355,4 @@ matchMedia('(max-width: 850px)').addEventListener('change',e=>{if(!e.matches)clo
 
 applyLanguage();
 call('/session').then(s=>s.authenticated?showConsole():showLogin()).catch(e=>{$('login-error').textContent=e.message;showLogin()});
-setInterval(()=>{if(!$('console').hidden&&tab==='overview'&&!$('confirm').open&&!$('detail')&&!$('selected-resource')&&!$('resource-sheet').open&&!$('mobile-menu').open)update()},60000);
+setInterval(()=>{if(!$('console').hidden&&tab==='overview'&&!$('confirm').open&&!$('detail')&&!$('selected-resource')&&!$('resource-sheet').open&&!$('mobile-menu').open&&!$('terminal-dialog').open)update()},60000);

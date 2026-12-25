@@ -41,6 +41,19 @@ class TestConsole(unittest.TestCase):
  def test_unauthenticated(self):
     self.assertEqual(self.req('/schema')[0],401)
     self.assertEqual(self.req('/api',{'operation':'GET /resources/list','params':{}})[0],401)
+ def test_native_console_frame_policy(self):
+    previous=server.PDM_FRAME_ORIGIN
+    try:
+      server.PDM_FRAME_ORIGIN=None
+      status,data,headers=self.req('/schema')
+      self.assertEqual(status,401)
+      self.assertIn("frame-src 'none'",headers['Content-Security-Policy'])
+      server.PDM_FRAME_ORIGIN='https://native.example.invalid:9444'
+      status,data,headers=self.req('/schema')
+      self.assertEqual(status,401)
+      self.assertIn('frame-src https://native.example.invalid:9444',headers['Content-Security-Policy'])
+      self.assertIn("frame-ancestors 'none'",headers['Content-Security-Policy'])
+    finally: server.PDM_FRAME_ORIGIN=previous
  def test_origin(self):
     self.assertEqual(self.req('/login',{'username':'mock@pam','password':'mock'},origin=False)[0],403)
  def test_login_logout(self):

@@ -11,9 +11,9 @@ DATA=[{'remote':'demo-pve','resources':[
     {'type':'pve-node','node':'demo-node-01','status':'online','cpu':0.18,'mem':8*2**30,'maxmem':32*2**30},
     {'type':'pve-node','node':'demo-node-02','status':'online','cpu':0.06,'mem':4*2**30,'maxmem':32*2**30},
     {'type':'pve-qemu','vmid':101,'node':'demo-node-01','name':'demo-vm','status':'running','cpu':0.09,'mem':2*2**30,'maxmem':4*2**30},
-    {'type':'pve-lxc','vmid':102,'node':'demo-node-02','name':'demo-container','status':'stopped','cpu':0,'mem':0,'maxmem':2*2**30},
+    {'type':'pve-lxc','vmid':102,'node':'demo-node-02','name':'demo-container','status':'running','cpu':0.04,'mem':0.5*2**30,'maxmem':2*2**30},
     {'type':'pve-storage','storage':'demo-local','node':'demo-node-01','status':'available','disk':43*2**30,'maxdisk':200*2**30}
-]},{'remote':'demo-pbs','resources':[{'type':'pbs-datastore','name':'demo-backups','disk':100*2**30,'maxdisk':500*2**30}]}]
+]},{'remote':'demo-pbs','resources':[{'type':'pbs-node','node':'localhost','name':'demo-backup-host','status':'online','cpu':0.03,'mem':2*2**30,'maxmem':8*2**30},{'type':'pbs-datastore','name':'demo-backups','disk':100*2**30,'maxdisk':500*2**30}]}]
 LOCK=threading.RLock()
 class Demo(BaseHTTPRequestHandler):
     server_version='PDMMobileConsoleDemo'

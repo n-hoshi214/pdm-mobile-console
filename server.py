@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import os, json, ssl, time, secrets, re, http.client, urllib.parse, http.cookies, threading, pathlib, logging, collections
+import os, json, ssl, time, secrets, re, ipaddress, http.client, urllib.parse, http.cookies, threading, pathlib, logging, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 BASE=pathlib.Path(__file__).parent
 # Deployment configuration is supplied outside the source repository.
@@ -15,7 +15,17 @@ PDM_HOST=os.environ.get('PDM_HOST','127.0.0.1')
 PDM_PORT=int(os.environ.get('PDM_PORT','8443'))
 PDM_CA_FILE=os.environ.get('PDM_CA_FILE') or None
 PDM_UI_URL=os.environ.get('PDM_UI_URL','')
-if PDM_UI_URL: PDM_UI_URL=https_url(PDM_UI_URL,'PDM_UI_URL')
+PDM_FRAME_ORIGIN=None
+if PDM_UI_URL:
+    PDM_UI_URL=https_url(PDM_UI_URL,'PDM_UI_URL')
+    parsed=urllib.parse.urlsplit(PDM_UI_URL)
+    hostname=parsed.hostname
+    if ':' in hostname:
+        hostname='['+str(ipaddress.IPv6Address(hostname))+']'
+    elif not re.fullmatch(r'[A-Za-z0-9.-]+',hostname):
+        raise ValueError('Invalid native PDM hostname')
+    PDM_FRAME_ORIGIN='https://'+hostname+((':'+str(parsed.port)) if parsed.port and parsed.port!=443 else '')
+    if PDM_FRAME_ORIGIN==ORIGIN: raise ValueError('Native PDM must use a separate HTTPS origin')
 SCHEMA=os.environ.get('PDM_SCHEMA_FILE','/usr/share/doc/proxmox-datacenter-manager/html/api-viewer/apidoc.js')
 BIND=os.environ.get('CONSOLE_BIND','127.0.0.1')
 PORT=int(os.environ.get('CONSOLE_PORT','19080'))
@@ -109,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(body))); self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff'); self.send_header('X-Frame-Options','DENY')
         self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; frame-src "+(PDM_FRAME_ORIGIN or "'none'"))
         if cookie: self.send_header('Set-Cookie',cookie)
         self.end_headers(); self.wfile.write(body)
     def session(self):

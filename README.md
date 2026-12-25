@@ -14,14 +14,21 @@ English mobile interface captured in demo mode. All displayed nodes, guests and 
 - PDM resource overview, nodes, VM/LXC, storage, PBS and task history
 - Guest status, power operations, supported configuration changes, migration and snapshots
 - Bottom navigation and action sheets for one-handed use, light/dark themes
+- Native PDM consoles: PVE/PBS host shells, LXC terminals, VM noVNC and VM serial consoles
 - English and Japanese interface; browser language is detected initially and the chosen language is saved locally
 - Existing PDM authentication, user-specific permissions and server-side operation confirmation
 
-This is an independent companion, not an official Proxmox product. The existing PDM interface remains available for functions this console does not expose (including authentication administration, shell and console). It has been developed against PDM 1.2.1; compatibility with other versions requires validation.
+This is an independent companion, not an official Proxmox product. The existing PDM interface remains available for functions this console does not expose (including authentication administration). It has been developed against PDM 1.2.1; compatibility with other versions requires validation.
 
 ## Language
 
 Choose **English** or **日本語** from the Actions menu at the bottom on mobile, or the language selector in the desktop header. The choice is retained on this device. PDM-provided API descriptions and raw response data are displayed as provided.
+
+## Native consoles (PMC)
+
+The console opens the official PDM viewer inside a full-screen dialog, with an optional separate-tab view. It does not run arbitrary commands itself, proxy a raw shell API, or store SSH keys. PDM's own authentication and `Sys.Console` checks remain in effect. The native PDM UI requires its own sign-in. A QEMU serial console requires a configured serial port; noVNC provides the graphical console.
+
+Set `PDM_UI_URL` to a trusted HTTPS native PDM endpoint, preferably a separate same-site origin accessible only on your private management network. Configure a trusted reverse proxy that supports WebSockets and verifies the PDM upstream certificate. If you embed the viewer, keep the native viewer's frame policy restricted to the PMC origin. No credential is passed in the viewer URL. The application restricts iframe sources to the configured native PDM origin. The demo shows simulated console targets without opening any connection.
 
 ## Local development (no live PDM)
 
