@@ -2,6 +2,18 @@
 
 A compact, mobile-first companion web UI for **Proxmox Datacenter Manager (PDM)**. It puts the resource selector, navigation and VM/LXC actions at the bottom of a phone screen, and retains a desktop administration layout.
 
+## Screenshots
+
+Actual interface captured in demo mode. All displayed nodes, guests and task data are synthetic.
+
+### Mobile (one-handed layout)
+
+<img src="docs/screenshots/mobile.png" alt="Mobile dashboard with bottom navigation and action controls" width="320">
+
+### Desktop
+
+![Desktop dashboard with resource overview and node health](docs/screenshots/desktop.png)
+
 ## Features
 - PDM resource overview, nodes, VM/LXC, storage, PBS and task history
 - Guest status, power operations, supported configuration changes, migration and snapshots
