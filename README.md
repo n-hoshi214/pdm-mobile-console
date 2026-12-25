@@ -12,6 +12,7 @@ English mobile interface captured in demo mode. All displayed nodes, guests and 
 
 ## Features
 - PDM resource overview, nodes, VM/LXC, storage, PBS and task history
+- 10-second automatic status refresh in monitoring views while visible; paused during editing, detail dialogs, native console and advanced actions. Data freshness follows PDM's collection/cache interval.
 - Guest status, power operations, supported configuration changes, migration and snapshots
 - Bottom navigation and action sheets for one-handed use, light/dark themes
 - Native PDM consoles: PVE/PBS host shells, LXC terminals, VM noVNC and VM serial consoles

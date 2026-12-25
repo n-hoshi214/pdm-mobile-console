@@ -184,7 +184,10 @@ const EN = Object.freeze({
   "バックアップ一覧": "Backup snapshots",
   "名前空間": "Namespaces",
   "操作と対象・入力値を確認してください。停止・移行・削除などはサービスに影響する可能性があります。": "Review the operation, target and values. Shutdown, migration, deletion and other changes may affect services.",
-  "更新情報の確認とホスト管理": "Updates and host administration"
+  "更新情報の確認とホスト管理": "Updates and host administration",
+  "自動更新 10秒": "Auto-refresh 10s",
+  "自動更新一時停止": "Auto-refresh paused",
+  "更新に失敗しました": "Refresh failed"
 });
 let language = /^ja(?:-|$)/i.test(navigator.language || '') ? 'ja' : 'en';
 try {const saved=localStorage.getItem('pdm-mobile-console-language');if(saved==='ja'||saved==='en')language=saved}catch(e){}
@@ -198,14 +201,24 @@ function localizeError(s){
  if(s.startsWith('PDM API: '))return 'PDM API: '+localizeError(s.slice(9));
  return s;
 }
-let lastUpdated=null,connected=false;
+let lastUpdated=null,connected=false,guestSearch='',pendingInteraction=0;
+const AUTO_REFRESH_MS=10000;
+const MONITOR_TABS=new Set(['overview','hosts','guests','storage','tasks']);
+function canAutoRefresh(state){
+ return state.visible&&state.loggedIn&&MONITOR_TABS.has(state.tab)&&!state.modal&&!state.detail&&!state.editing&&!state.pending;
+}
+function monitorViewAvailable(){
+ const selected=$('selected-resource'),active=document.activeElement;
+ return canAutoRefresh({visible:!document.hidden,loggedIn:!$('console').hidden,tab,modal:!!document.querySelector('dialog[open]'),detail:!!$('detail')||!!(selected&&!selected.hidden),editing:!!active?.matches('input,select,textarea,[contenteditable=true]'),pending:pendingInteraction>0});
+}
 const staticText=[],staticAria=[];
 const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
 while(walker.nextNode()){const n=walker.currentNode,key=n.nodeValue.trim();if(Object.prototype.hasOwnProperty.call(EN,key))staticText.push([n,key]);}
 document.querySelectorAll('[aria-label]').forEach(el=>{const key=el.getAttribute('aria-label');if(Object.prototype.hasOwnProperty.call(EN,key))staticAria.push([el,key]);});
 function updateConnectionText(){
  $('connection').textContent=connected?(demoMode?tr('DEMO / 模擬データ'):tr('PDM 接続中')):tr('未接続');
- $('last').textContent=lastUpdated?tr('最終更新 ')+lastUpdated.toLocaleString(locale())+(demoMode?tr(' · 模擬データ'):tr(' · PDMライブデータ')):tr('接続を確認しています…');
+ const stamp=lastUpdated?tr('最終更新 ')+lastUpdated.toLocaleString(locale())+(demoMode?tr(' · 模擬データ'):tr(' · PDMライブデータ')):tr('接続を確認しています…');
+ $('last').textContent=stamp+(!$('console').hidden?' · '+tr(monitorViewAvailable()?'自動更新 10秒':'自動更新一時停止'):'');
 }
 function applyLanguage(){
  document.documentElement.lang=language;
@@ -395,8 +408,9 @@ function resourceTable(rows,type){
   }
   if(!xs.length){const tr=elem('tr'),td=elem('td',tr('該当するリソースがありません'));td.colSpan=labels.length;tr.append(td);body.append(tr)}
  };
- if(type==='guests'){const search=elem('input',undefined,'searchbar');search.placeholder=tr('名前・ID・ホストで検索');search.setAttribute('aria-label',tr('ゲスト検索'));search.addEventListener('input',()=>{const q=search.value.toLowerCase();list(rows.filter(r=>[name(r),r.vmid,r.node,r.remote,sg(r)].join(' ').toLowerCase().includes(q)))});wrap.prepend(search)}
- list(rows);return wrap
+ const filtered=()=>type==='guests'?rows.filter(r=>[name(r),r.vmid,r.node,r.remote,sg(r)].join(' ').toLowerCase().includes(guestSearch.toLowerCase())):rows;
+ if(type==='guests'){const search=elem('input',undefined,'searchbar');search.placeholder=tr('名前・ID・ホストで検索');search.setAttribute('aria-label',tr('ゲスト検索'));search.value=guestSearch;search.addEventListener('input',()=>{guestSearch=search.value;list(filtered())});wrap.prepend(search)}
+ list(filtered());return wrap
 }
 function render(){
  view.replaceChildren();const rs=all(),hs=rs.filter(host),gs=rs.filter(guest),ss=rs.filter(store);
@@ -412,14 +426,21 @@ function render(){
  if(tab==='storage')add(view,section(tr('ストレージ / PBS (')+ss.length+')'),resourceTable(ss,'storage'),section(tr('バックアップタスク')),taskTable(tasks.filter(t=>/backup|vzdump|verify|garbage|prune|sync/i.test(t.worker_type||''))));
  if(tab==='tasks')add(view,section(tr('最新タスク（最大50件）')),taskTable(tasks),button(tr('更新候補の一覧'),()=>detail('GET /remotes/updates/summary',{})));
  if(tab==='manage')renderManage();
- document.body.dataset.tab=tab;fillQuick(tab==='guests'?gs:tab==='storage'?ss:(tab==='hosts'||tab==='overview')?hs:[],tab==='guests'?'guests':tab==='storage'?'storage':'hosts');
+ document.body.dataset.tab=tab;updateConnectionText();fillQuick(tab==='guests'?gs:tab==='storage'?ss:(tab==='hosts'||tab==='overview')?hs:[],tab==='guests'?'guests':tab==='storage'?'storage':'hosts');
 }
 function initializeTheme(){const theme=$('theme');let mode='dark';try{mode=localStorage.getItem('pdm-mobile-console-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){}function apply(){document.documentElement.dataset.theme=mode;theme.textContent=mode==='dark'?'LIGHT':'DARK';theme.setAttribute('aria-label',mode==='dark'?tr('ライトテーマに変更'):tr('ダークテーマに変更'))}apply();theme.addEventListener('click',()=>{mode=mode==='dark'?'light':'dark';apply();try{localStorage.setItem('pdm-mobile-console-theme',mode)}catch(e){}})}
 initializeTheme();
 
-async function update(preserveView=false){if(busy)return;busy=true;$('refresh').disabled=true;error('');try{const settled=await Promise.allSettled([api('GET /resources/list'),api('GET /remotes/status'),api('GET /resources/status'),api('GET /remotes/tasks/list',{limit:50})]);if(settled[0].status==='rejected')throw settled[0].reason;groups=settled[0].value||[];if(settled[1].status==='fulfilled')remoteStatus=settled[1].value||[];else error(tr('接続状態取得失敗: ')+settled[1].reason.message);if(settled[2].status==='fulfilled')summary=settled[2].value||{};if(settled[3].status==='fulfilled')tasks=settled[3].value||[];else error(tr('タスク取得失敗: ')+settled[3].reason.message);lastUpdated=new Date();connected=true;updateConnectionText();$('connection').className='pill good';if(preserveView!==true)render()}catch(e){if(e.status===401){showLogin();$('login-error').textContent=tr('セッションが切れました。再ログインしてください')}else error(e.message)}finally{busy=false;$('refresh').disabled=false}}
+function renderMonitoringSnapshot(){
+ const x=window.scrollX,y=window.scrollY;
+ const offsets=Array.from(view.querySelectorAll('.tablewrap'),el=>[el.scrollLeft,el.scrollTop]);
+ render();
+ view.querySelectorAll('.tablewrap').forEach((el,i)=>{if(offsets[i]){el.scrollLeft=offsets[i][0];el.scrollTop=offsets[i][1]}});
+ window.scrollTo(x,y);
+}
+async function update(preserveView=false,automatic=false){if(busy||automatic&&!monitorViewAvailable())return;busy=true;$('refresh').disabled=true;error('');try{const settled=await Promise.allSettled([api('GET /resources/list'),api('GET /remotes/status'),api('GET /resources/status'),api('GET /remotes/tasks/list',{limit:50})]);if(settled[0].status==='rejected')throw settled[0].reason;groups=settled[0].value||[];if(settled[1].status==='fulfilled')remoteStatus=settled[1].value||[];else error(tr('接続状態取得失敗: ')+settled[1].reason.message);if(settled[2].status==='fulfilled')summary=settled[2].value||{};if(settled[3].status==='fulfilled')tasks=settled[3].value||[];else error(tr('タスク取得失敗: ')+settled[3].reason.message);lastUpdated=new Date();connected=true;updateConnectionText();$('connection').className='pill good';if(preserveView!==true&&(!automatic||monitorViewAvailable())){if(automatic)renderMonitoringSnapshot();else render()}}catch(e){if(e.status===401){if(automatic&&!monitorViewAvailable()){connected=false;updateConnectionText();return}showLogin();$('login-error').textContent=tr('セッションが切れました。再ログインしてください')}else{connected=false;$('connection').className='pill warn';$('connection').textContent=tr('更新に失敗しました');error(e.message)}}finally{busy=false;$('refresh').disabled=false}}
 function choose(t){tab=t;closeSheets();document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));$('mobile-more').classList.toggle('active',t==='manage');render()}
-function showLogin(){closeTerminal();pdmUiUrl='';document.body.classList.remove('logged-in');$('quickbar').hidden=true;closeSheets();$('console').hidden=true;$('login').hidden=false;$('logout').hidden=true;connected=false;lastUpdated=null;updateConnectionText();$('connection').className='pill'}
+function showLogin(){closeTerminal();pdmUiUrl='';document.body.classList.remove('logged-in');$('quickbar').hidden=true;closeSheets();$('console').hidden=true;$('login').hidden=false;$('logout').hidden=true;connected=false;lastUpdated=null;guestSearch='';updateConnectionText();$('connection').className='pill'}
 async function showConsole(){document.body.classList.add('logged-in');$('login').hidden=true;$('console').hidden=false;$('logout').hidden=false;try{schema=await call('/schema');const settings=await call('/settings');demoMode=settings.mode==='demo';pdmUiUrl=settings.pdm_ui_url||'';$('logout').hidden=demoMode;$('mobile-logout').hidden=demoMode;document.querySelectorAll('[data-pdm-link]').forEach(a=>{if(settings.pdm_ui_url||demoMode){a.href=settings.pdm_ui_url||'#';a.hidden=false}else{a.href='#';a.hidden=true}});await update()}catch(e){showLogin();$('login-error').textContent=e.message}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;$('login-error').textContent=tr('認証中…');try{await call('/login',Object.fromEntries(new FormData(f)));f.password.value='';$('login-error').textContent='';await showConsole()}catch(err){$('login-error').textContent=err.message;f.password.value=''}finally{b.disabled=false}});
 $('logout').addEventListener('click',async()=>{try{await call('/logout',{})}finally{showLogin()}});
@@ -427,9 +448,10 @@ $('refresh').addEventListener('click',update);document.querySelectorAll('#nav bu
 function entry(op){return schema.find(s=>s.method+' '+s.path===op)}
 function validParams(op,p){const e=entry(op);if(!e)return p;return Object.fromEntries(Object.entries(p).filter(([k,v])=>v!==undefined&&v!==''&&(k in e.params||e.path.includes('{'+k+'}'))))}
 function output(title,obj){if(handheld()){sheetResult(title,obj);return}let d=$('detail');if(d)d.remove();d=elem('div',undefined,'card detail');d.id='detail';add(d,add(elem('div',undefined,'row'),elem('h3',title),button(tr('閉じる'),()=>d.remove())),elem('pre',JSON.stringify(obj,null,2)));view.append(d);d.scrollIntoView({block:'nearest',behavior:'smooth'})}
-async function detail(op,p){error('');try{output(op,await api(op,validParams(op,p)))}catch(e){error(e.message)}}
-async function metric(op,p){error('');try{const data=await api(op,validParams(op,{...p,timeframe:'hour',cf:'AVERAGE'}));output(tr('直近1時間のメトリクス'),data)}catch(e){error(e.message)}}
-async function mutate(op,p){p=validParams(op,p);error('');try{await api(op,p);throw new Error(tr('確認なしのリクエストが拒否されませんでした'))}catch(e){if(e.status!==409){error(e.message);return}const conf=e.extra.confirmation;$('confirm-text').textContent=(e.extra.confirmation_label||op)+'\n'+JSON.stringify(p,null,2);const d=$('confirm');$('confirm-description').textContent=tr(demoMode?'対象と操作を確認してください。模擬データにのみ変更が反映されます。':'操作と対象・入力値を確認してください。停止・移行・削除などはサービスに影響する可能性があります。');d.returnValue='cancel';d.showModal();const choice=await new Promise(resolve=>d.addEventListener('close',()=>resolve(d.returnValue),{once:true}));if(choice!=='ok')return;try{const result=await api(op,p,conf);output(tr(demoMode?'模擬操作が完了しました。実環境には変更されません。':'操作をPDMに送信しました。タスクの完了を確認してください。'),result);setTimeout(()=>update(tab==='manage'||!!$('detail')||$('resource-sheet').open),2500)}catch(err){error(err.message)}}}
+async function detail(op,p){pendingInteraction++;error('');try{output(op,await api(op,validParams(op,p)))}catch(e){error(e.message)}finally{pendingInteraction--}}
+async function metric(op,p){pendingInteraction++;error('');try{const data=await api(op,validParams(op,{...p,timeframe:'hour',cf:'AVERAGE'}));output(tr('直近1時間のメトリクス'),data)}catch(e){error(e.message)}finally{pendingInteraction--}}
+async function mutate(op,p){pendingInteraction++;try{await runMutation(op,p)}finally{pendingInteraction--}}
+async function runMutation(op,p){p=validParams(op,p);error('');try{await api(op,p);throw new Error(tr('確認なしのリクエストが拒否されませんでした'))}catch(e){if(e.status!==409){error(e.message);return}const conf=e.extra.confirmation;$('confirm-text').textContent=(e.extra.confirmation_label||op)+'\n'+JSON.stringify(p,null,2);const d=$('confirm');$('confirm-description').textContent=tr(demoMode?'対象と操作を確認してください。模擬データにのみ変更が反映されます。':'操作と対象・入力値を確認してください。停止・移行・削除などはサービスに影響する可能性があります。');d.returnValue='cancel';d.showModal();const choice=await new Promise(resolve=>d.addEventListener('close',()=>resolve(d.returnValue),{once:true}));if(choice!=='ok')return;try{const result=await api(op,p,conf);output(tr(demoMode?'模擬操作が完了しました。実環境には変更されません。':'操作をPDMに送信しました。タスクの完了を確認してください。'),result);setTimeout(()=>update(tab==='manage'||!!$('detail')||$('resource-sheet').open),2500)}catch(err){error(err.message)}}}
 let preselect=null;
 function openManage(op,p){preselect={op,p};choose('manage')}
 function operationCategory(path){
@@ -529,4 +551,12 @@ matchMedia('(max-width:850px), (max-width:1100px) and (max-height:600px)').addEv
 
 applyLanguage();
 call('/session').then(s=>s.authenticated?showConsole():showLogin()).catch(e=>{$('login-error').textContent=e.message;showLogin()});
-setInterval(()=>{if(!$('console').hidden&&tab==='overview'&&!$('confirm').open&&!$('detail')&&!$('selected-resource')&&!$('resource-sheet').open&&!$('mobile-menu').open&&!$('terminal-dialog').open)update()},60000);
+function tickAutoRefresh(){
+ if($('console').hidden)return;
+ updateConnectionText();
+ if(monitorViewAvailable()&&!busy)update(false,true);
+}
+setInterval(tickAutoRefresh,AUTO_REFRESH_MS);
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&(!lastUpdated||Date.now()-lastUpdated.getTime()>=AUTO_REFRESH_MS))tickAutoRefresh();
+});
