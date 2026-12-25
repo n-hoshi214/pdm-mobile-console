@@ -1,0 +1,23 @@
+[Unit]
+Description=PDM Mobile Console
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/pdm-mobile-console/console.env
+WorkingDirectory=/opt/pdm-mobile-console/current
+ExecStart=/usr/bin/python3 /opt/pdm-mobile-console/current/server.py
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+UMask=0077
+[Install]
+WantedBy=multi-user.target

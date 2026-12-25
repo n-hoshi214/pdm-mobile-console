@@ -1,0 +1,120 @@
+'use strict';
+const $=id=>document.getElementById(id), view=$('view');
+let schema=[],groups=[],remoteStatus=[],summary={},tasks=[],tab='overview',busy=false;
+let demoMode=false;
+const elem=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
+const add=(a,...b)=>{a.append(...b);return a};
+const button=(text,fn,cls)=>{const b=elem('button',text,cls);b.type='button';b.addEventListener('click',fn);return b};
+const number=x=>Number.isFinite(Number(x))?Number(x):0;
+const size=x=>{if(x===undefined||x===null)return '—';let v=number(x),i=0;const u=['B','KiB','MiB','GiB','TiB','PiB'];while(v>=1024&&i<u.length-1){v/=1024;i++}return v.toFixed(i>1?1:0)+' '+u[i]};
+const pct=(x,max=1)=>max>0?Math.max(0,Math.min(100,number(x)/max*100)):0;
+const badge=s=>elem('span',s||'Unknown','pill '+(/^(running|online|good|ok|available|active)$/i.test(s)?'good':/error|offline|failed/i.test(s)?'bad':''));
+function bar(label,value,caption){const outer=elem('div'),row=elem('div',undefined,'row'),b=elem('div',undefined,'bar'+(value>85?' high':''));const fill=elem('span');fill.style.width=value+'%'; // CSP permits CSSOM assignment
+add(row,elem('span',label,'label'),elem('span',caption,'muted'));add(b,fill);add(outer,row,b);return outer}
+function error(msg){$('alert').textContent=msg||'';$('alert').hidden=!msg;const sheet=$('resource-sheet');if(sheet&&sheet.open){let line=$('sheet-error');if(line)line.remove();if(msg){line=elem('div',msg,'notice');line.id='sheet-error';$('resource-sheet-body').prepend(line)}}}
+async function call(path,body){const options=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Console-Request':'1'},body:JSON.stringify(body)};const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(data.error||'HTTP '+res.status);e.status=res.status;e.extra=data;throw e}return data}
+async function api(op,params={},confirm){return (await call('/api',{operation:op,params,confirm})).data}
+function all(){return groups.flatMap(g=>(g.resources||[]).map(r=>({...r,remote:g.remote})))}
+const kind=r=>(r.type||r['instance-type']||(r.vmid?(String(r.id).includes('lxc')?'pve-lxc':'pve-qemu'):r.storage?'pve-storage':r.maxcpu!==undefined?(r.remote==='pbs'?'pbs-node':'pve-node'):r.remote==='pbs'&&r.maxdisk!==undefined?'pbs-datastore':'')).toLowerCase();
+const guest=r=>['qemu','lxc','pve-qemu','pve-lxc'].includes(kind(r))||!!r.vmid;
+const host=r=>['node','pve-node','pbs-node'].includes(kind(r));
+const store=r=>['storage','datastore','pve-storage','pbs-datastore'].includes(kind(r));
+const name=r=>r.name||r.node||r.storage||r.datastore||r.hostname||r.id||'—';
+function heading(title){return elem('h2',title)}
+function section(title){return add(elem('div',undefined,'sectionhead'),heading(title))}
+function stats(label,v,note){return add(elem('div',undefined,'card'),elem('div',label,'label'),elem('div',v,'value'),elem('div',note,'muted'))}
+function hostcard(r){const c=elem('div',undefined,'card');let p=pct(r.cpu),m=pct(r.mem,number(r.maxmem));add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status)),elem('div',r.remote,'muted'),bar('CPU',p,p.toFixed(1)+'%'),bar('メモリ',m,size(r.mem)+' / '+size(r.maxmem)));if(r.maxdisk)add(c,bar('ストレージ',pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');if(kind(r).includes('pbs')||r.remote==='pbs'){add(a,button('詳細',()=>detail('GET /pbs/remotes/{remote}/status',{remote:r.remote})))}else{let params={remote:r.remote,node:r.node||name(r)};add(a,button('状態',()=>detail('GET /pve/remotes/{remote}/nodes/{node}/status',params)),button('ネットワーク',()=>detail('GET /pve/remotes/{remote}/nodes/{node}/network',params)),button('更新情報',()=>detail('GET /pve/remotes/{remote}/nodes/{node}/apt/update',params)),button('履歴',()=>metric('GET /pve/remotes/{remote}/nodes/{node}/rrddata',params)))}add(c,a);return c}
+function sg(r){return kind(r).includes('lxc')?'lxc':'qemu'}
+function base(r){return '/pve/remotes/{remote}/'+sg(r)+'/{vmid}'}
+function par(r){return {remote:r.remote,vmid:r.vmid||String(r.id).split('/').at(-1),node:r.node}}
+function gcard(r){const c=elem('div',undefined,'card'),st=r.status||'unknown';add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(st)),elem('div',sg(r).toUpperCase()+' · '+(r.vmid||'')+' · '+(r.node||'')+' / '+r.remote,'muted'),bar('CPU',pct(r.cpu),pct(r.cpu).toFixed(1)+'%'),bar('メモリ',pct(r.mem,r.maxmem),size(r.mem)+' / '+size(r.maxmem)));const a=elem('div',undefined,'actions'),p=par(r),b=base(r);add(a,button('詳細',()=>detail('GET '+b+'/status',p)),button('設定',()=>detail('GET '+b+'/config',{...p,state:'pending'})),button('履歴',()=>metric('GET '+b+'/rrddata',{remote:p.remote,vmid:p.vmid})),button('スナップショット',()=>detail('GET '+b+'/snapshot',p)),button('操作設定',()=>openManage('PUT '+b+'/config',p)),button('移行',()=>openManage('POST '+b+'/migrate',p)),button('スナップショット作成',()=>openManage('POST '+b+'/snapshot',p)));if(st==='running'){add(a,button('シャットダウン',()=>mutate('POST '+b+'/shutdown',p)),button('再起動',()=>mutate('POST '+b+'/reboot',p)))}else if(st==='stopped'){add(a,button('起動',()=>mutate('POST '+b+'/start',p),'primary'))}add(c,a);return c}
+function scard(r){const c=elem('div',undefined,'card');add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status||(r.error?'error':'online'))),elem('div',r.remote+' · '+(r.node||kind(r)),'muted'),bar('容量',pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');if(kind(r).includes('datastore'))add(a,button('使用履歴',()=>metric('GET /pbs/remotes/{remote}/datastore/{datastore}/rrddata',{remote:r.remote,datastore:name(r)})));else if(r.node)add(a,button('状態',()=>detail('GET /pve/remotes/{remote}/nodes/{node}/storage/{storage}/status',{remote:r.remote,node:r.node,storage:r.storage||name(r)})));add(c,a);return c}
+function cards(rs,fn){const c=elem('div',undefined,'cards');rs.forEach(x=>c.append(fn(x)));if(!rs.length)c.append(elem('p','取得できる項目がありません'));return c}
+function dt(t){return t?new Date(number(t)*1000).toLocaleString('ja-JP'):'—'}
+function taskTable(rows){const table=elem('table'),head=elem('tr');['開始','ノード','タスク','対象','結果'].forEach(x=>head.append(elem('th',x)));table.append(head);for(const t of rows){const row=elem('tr');[dt(t.starttime),t.node,t.worker_type,t.worker_id||'—'].forEach(x=>row.append(elem('td',x)));row.append(add(elem('td'),badge(t.status||(t.endtime?'unknown':'running'))));table.append(row)}return add(elem('div',undefined,'tablewrap'),table)}
+function smallMeter(value,max,caption){const p=pct(value,max),m=elem('div',undefined,'meter'),b=elem('div',undefined,'bar'+(p>85?' high':'')),fill=elem('span');fill.style.width=p+'%';add(b,fill);add(m,elem('div',caption,'muted'),b);return m}
+function remoteTable(){const table=elem('table'),head=elem('tr'),body=elem('tbody');['リモート','状態','最終収集'].forEach(x=>head.append(elem('th',x,x==='最終収集'?'desktop-col':'')));table.append(add(elem('thead'),head));for(const r of remoteStatus){const tr=elem('tr');add(tr,elem('td',r.remote||'—'),add(elem('td'),badge(r.status)),elem('td',r.error||dt(r['last-collection']),'desktop-col'));body.append(tr)}table.append(body);if(!remoteStatus.length){const tr=elem('tr'),td=elem('td','取得できる接続情報がありません');td.colSpan=3;tr.append(td);body.append(tr)}return add(elem('div',undefined,'tablewrap'),table)}
+function resourceTable(rows,type){
+ const wrap=elem('div',undefined,'resource-list'),scroller=elem('div',undefined,'tablewrap'),table=elem('table',undefined,'resource-table'),thead=elem('thead'),head=elem('tr'),body=elem('tbody');
+ const labels=type==='storage'?['リソース','状態','容量','リモート','操作']:['リソース','状態','CPU','メモリ','リモート','操作'];
+ labels.forEach((x,i)=>head.append(elem('th',x,x==='操作'?'mobile-hide-action':x==='リモート'?'desktop-col':x==='CPU'||x==='容量'?'metric-col':x==='メモリ'?'desktop-col':'')));
+ add(thead,head);add(table,thead,body);add(scroller,table);add(wrap,scroller);
+ const panel=elem('div',undefined,'selected-resource');panel.hidden=true;add(wrap,panel);
+ const list=xs=>{
+  body.replaceChildren();panel.replaceChildren();panel.hidden=true;
+  for(const r of xs){
+   const row=elem('tr'), title=elem('div',name(r),'resource-name'),sub=elem('div',type==='guests'?sg(r).toUpperCase()+' '+(r.vmid||'')+' / '+(r.node||r.remote):type==='storage'?(r.node||r.remote):r.remote,'resource-sub');
+   const status=r.status||(r.error?'error':kind(r).includes('pbs')?'online':'unknown');
+   add(row,add(elem('td'),title,sub),add(elem('td'),badge(status)));
+   if(type==='storage'){add(row,add(elem('td',undefined,'metric-col'),smallMeter(r.disk,r.maxdisk,size(r.disk)+' / '+size(r.maxdisk))))}
+   else{add(row,add(elem('td',undefined,'metric-col'),smallMeter(r.cpu,1,pct(r.cpu).toFixed(1)+'%')),add(elem('td',undefined,'desktop-col'),smallMeter(r.mem,r.maxmem,size(r.mem)+' / '+size(r.maxmem))))}
+   add(row,elem('td',r.remote,'desktop-col'));
+   const inspect=button('詳細 ▸',()=>{if(handheld()){openSheet(r,type);return}const prev=$('selected-resource');if(prev&&prev!==panel){prev.hidden=true;prev.removeAttribute('id')}panel.id='selected-resource';panel.hidden=false;panel.replaceChildren();const c=type==='guests'?gcard(r):type==='storage'?scard(r):hostcard(r);const top=add(elem('div',undefined,'row'),elem('span','RESOURCE / '+name(r),'muted'),button('閉じる',()=>{panel.hidden=true;panel.removeAttribute('id')}));add(panel,top,c);panel.scrollIntoView({behavior:'smooth',block:'nearest'})});add(row,add(elem('td',undefined,'mobile-hide-action'),inspect));row.classList.add('resource-row');row.addEventListener('click',e=>{if(handheld()&&e.target.tagName!=='BUTTON')openSheet(r,type)});body.append(row)
+  }
+  if(!xs.length){const tr=elem('tr'),td=elem('td','該当するリソースがありません');td.colSpan=labels.length;tr.append(td);body.append(tr)}
+ };
+ if(type==='guests'){const search=elem('input',undefined,'searchbar');search.placeholder='名前・ID・ホストで検索';search.setAttribute('aria-label','ゲスト検索');search.addEventListener('input',()=>{const q=search.value.toLowerCase();list(rows.filter(r=>[name(r),r.vmid,r.node,r.remote,sg(r)].join(' ').toLowerCase().includes(q)))});wrap.prepend(search)}
+ list(rows);return wrap
+}
+function render(){
+ view.replaceChildren();const rs=all(),hs=rs.filter(host),gs=rs.filter(guest),ss=rs.filter(store);
+ const titles={overview:'概要',hosts:'ホスト一覧',guests:'VM / LXC 一覧',storage:'ストレージ / PBS',tasks:'タスク履歴',manage:'詳細操作'};
+ $('page-title').textContent=titles[tab];$('breadcrumb').textContent='DATACENTER / '+tab.toUpperCase();
+ if(tab==='overview'){
+  const g=elem('div',undefined,'grid');
+  add(g,stats('管理リモート',groups.length,remoteStatus.filter(r=>r.status==='Good').length+' 正常'),stats('ホスト',hs.length,hs.filter(r=>r.status==='online'||kind(r).includes('pbs')&&!r.error).length+' オンライン'),stats('VM / LXC',gs.length,gs.filter(r=>r.status==='running').length+' 稼働'),stats('ストレージ',ss.length,'PBSを含む'));
+  add(view,g,section('接続状態'),remoteTable(),section('ホスト一覧'),resourceTable(hs,'hosts'),section('最近のタスク'),taskTable(tasks.slice(0,8)))
+ }
+ if(tab==='hosts')add(view,section('ホスト一覧 ('+hs.length+')'),resourceTable(hs,'hosts'));
+ if(tab==='guests')add(view,section('ゲスト一覧 ('+gs.length+')'),resourceTable(gs,'guests'));
+ if(tab==='storage')add(view,section('ストレージ / PBS ('+ss.length+')'),resourceTable(ss,'storage'),section('バックアップタスク'),taskTable(tasks.filter(t=>/backup|vzdump|verify|garbage|prune|sync/i.test(t.worker_type||''))));
+ if(tab==='tasks')add(view,section('最新タスク（最大50件）'),taskTable(tasks),button('更新候補の一覧',()=>detail('GET /remotes/updates/summary',{})));
+ if(tab==='manage')renderManage();
+ document.body.dataset.tab=tab;fillQuick(tab==='guests'?gs:tab==='storage'?ss:(tab==='hosts'||tab==='overview')?hs:[],tab==='guests'?'guests':tab==='storage'?'storage':'hosts');
+}
+function initializeTheme(){const theme=$('theme');let mode='dark';try{mode=localStorage.getItem('pdm-mobile-console-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){}function apply(){document.documentElement.dataset.theme=mode;theme.textContent=mode==='dark'?'LIGHT':'DARK';theme.setAttribute('aria-label',mode==='dark'?'ライトテーマに変更':'ダークテーマに変更')}apply();theme.addEventListener('click',()=>{mode=mode==='dark'?'light':'dark';apply();try{localStorage.setItem('pdm-mobile-console-theme',mode)}catch(e){}})}
+initializeTheme();
+
+async function update(){if(busy)return;busy=true;$('refresh').disabled=true;error('');try{const settled=await Promise.allSettled([api('GET /resources/list'),api('GET /remotes/status'),api('GET /resources/status'),api('GET /remotes/tasks/list',{limit:50})]);if(settled[0].status==='rejected')throw settled[0].reason;groups=settled[0].value||[];if(settled[1].status==='fulfilled')remoteStatus=settled[1].value||[];else error('接続状態取得失敗: '+settled[1].reason.message);if(settled[2].status==='fulfilled')summary=settled[2].value||{};if(settled[3].status==='fulfilled')tasks=settled[3].value||[];else error('タスク取得失敗: '+settled[3].reason.message);$('last').textContent='最終更新 '+new Date().toLocaleString('ja-JP')+(demoMode?' · 模擬データ':' · PDMライブデータ');$('connection').textContent=demoMode?'DEMO / 模擬データ':'PDM 接続中';$('connection').className='pill good';render()}catch(e){if(e.status===401){showLogin();$('login-error').textContent='セッションが切れました。再ログインしてください'}else error(e.message)}finally{busy=false;$('refresh').disabled=false}}
+function choose(t){tab=t;closeSheets();document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));$('mobile-more').classList.toggle('active',t==='manage');render()}
+function showLogin(){document.body.classList.remove('logged-in');$('quickbar').hidden=true;closeSheets();$('console').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('connection').textContent='未接続';$('connection').className='pill'}
+async function showConsole(){document.body.classList.add('logged-in');$('login').hidden=true;$('console').hidden=false;$('logout').hidden=false;try{schema=await call('/schema');const settings=await call('/settings');demoMode=settings.mode==='demo';$('logout').hidden=demoMode;document.querySelectorAll('[data-pdm-link]').forEach(a=>{if(settings.pdm_ui_url){a.href=settings.pdm_ui_url;a.hidden=false}else{a.href='#';a.hidden=true}});await update()}catch(e){showLogin();$('login-error').textContent=e.message}}
+$('login-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;$('login-error').textContent='認証中…';try{await call('/login',Object.fromEntries(new FormData(f)));f.password.value='';$('login-error').textContent='';await showConsole()}catch(err){$('login-error').textContent=err.message;f.password.value=''}finally{b.disabled=false}});
+$('logout').addEventListener('click',async()=>{try{await call('/logout',{})}finally{showLogin()}});
+$('refresh').addEventListener('click',update);document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.tab)));
+function entry(op){return schema.find(s=>s.method+' '+s.path===op)}
+function validParams(op,p){const e=entry(op);if(!e)return p;return Object.fromEntries(Object.entries(p).filter(([k,v])=>v!==undefined&&v!==''&&(k in e.params||e.path.includes('{'+k+'}'))))}
+function output(title,obj){if(handheld()){sheetResult(title,obj);return}let d=$('detail');if(d)d.remove();d=elem('div',undefined,'card detail');d.id='detail';add(d,add(elem('div',undefined,'row'),elem('h3',title),button('閉じる',()=>d.remove())),elem('pre',JSON.stringify(obj,null,2)));view.append(d);d.scrollIntoView({block:'nearest',behavior:'smooth'})}
+async function detail(op,p){error('');try{output(op,await api(op,validParams(op,p)))}catch(e){error(e.message)}}
+async function metric(op,p){error('');try{const data=await api(op,validParams(op,{...p,timeframe:'hour',cf:'AVERAGE'}));output('直近1時間のメトリクス',data)}catch(e){error(e.message)}}
+async function mutate(op,p){p=validParams(op,p);error('');try{await api(op,p);throw new Error('確認なしのリクエストが拒否されませんでした')}catch(e){if(e.status!==409){error(e.message);return}const conf=e.extra.confirmation;$('confirm-text').textContent=conf+'\n'+JSON.stringify(p,null,2);const d=$('confirm');d.returnValue='cancel';d.showModal();const choice=await new Promise(resolve=>d.addEventListener('close',()=>resolve(d.returnValue),{once:true}));if(choice!=='ok')return;try{const result=await api(op,p,conf);output('操作をPDMに送信しました。タスクの完了を確認してください。',result);setTimeout(update,2500)}catch(err){error(err.message)}}}
+let preselect=null;
+function openManage(op,p){preselect={op,p};choose('manage')}
+function renderManage(){const wrap=elem('div',undefined,'card'),sel=elem('select'),query=elem('input');query.placeholder='操作を検索 (snapshot, migrate, config…)';let intent=preselect;preselect=null;const opts=()=>{let old=sel.value;sel.replaceChildren();for(const s of schema.filter(s=>(s.method+' '+s.path).toLowerCase().includes(query.value.toLowerCase()))){const o=elem('option',s.method+' '+s.path);o.value=o.textContent;sel.append(o)}if(intent&&Array.from(sel.options).some(o=>o.value===intent.op))sel.value=intent.op;else if(Array.from(sel.options).some(o=>o.value===old))sel.value=old;form()};const fields=elem('div'),info=elem('p',undefined,'muted');
+ function form(){fields.replaceChildren();const e=entry(sel.value);if(!e){info.textContent='操作が見つかりません';return}info.textContent=e.description;const required=new Set((e.path.match(/\{[^}]+\}/g)||[]).map(k=>k.slice(1,-1)));const map={...e.params};for(const k of required)map[k]??={type:'string'};const f=elem('form');for(const [k,v] of Object.entries(map)){const req=required.has(k)||!v.optional;const lab=elem('label',k+(req?' *':''));let input;if(v.enum){input=elem('select');input.append(elem('option',''));for(const opt of v.enum){const el=elem('option',opt);el.value=opt;input.append(el)}}else if(v.type==='boolean'){input=elem('select');for(const opt of ['','true','false']){const el=elem('option',opt);el.value=opt;input.append(el)}}else {input=elem(v.type==='object'||v.type==='array'?'textarea':'input');input.placeholder=(v.description||'').slice(0,130)}input.name=k;input.required=req;let init=intent?.p?.[k];if(init!==undefined)input.value=typeof init==='object'?JSON.stringify(init):String(init);lab.append(input);f.append(lab)}const b=elem('button',e.method==='GET'?'取得':'操作を確認','primary');f.append(b);f.addEventListener('submit',async ev=>{ev.preventDefault();const p={};try{for(const [k,v] of new FormData(f)){if(!v)continue;const ty=map[k]?.type;p[k]=ty==='boolean'?v==='true':ty==='integer'||ty==='number'?Number(v):ty==='object'||ty==='array'?JSON.parse(v):v}if(e.method==='GET')await detail(sel.value,p);else await mutate(sel.value,p)}catch(err){error(err.message)}});fields.append(f);intent=null}
+ query.addEventListener('input',opts);sel.addEventListener('change',form);add(wrap,elem('h2','API詳細操作'),elem('p','PDMが提供する管理機能を、現在のアカウント権限で実行できます。変更系は対象確認が必要です。アカウント・リモート認証・端末コンソールは公式PDMをご利用ください。'),query,sel,info,fields);view.append(wrap);opts()}
+const handheld=()=>matchMedia('(max-width: 850px)').matches;
+let quickRows=[],quickType='hosts';
+function quickKey(r,type){return JSON.stringify([type,r.remote,r.id||'',r.node||'',r.vmid||'',name(r)])}
+function fillQuick(rows,type){
+ quickRows=rows||[];quickType=type;const sel=$('quick-target'),prev=sel.value;sel.replaceChildren();
+ quickRows.forEach((r,i)=>{const o=elem('option', (type==='guests'?'['+(r.vmid||'')+'] ':'')+name(r)+(r.node?' / '+r.node:''));o.value=quickKey(r,type);sel.append(o)});
+ if(Array.from(sel.options).some(o=>o.value===prev))sel.value=prev;
+ const avail=quickRows.length>0;sel.hidden=!avail;$('quick-open').hidden=!avail;$('quickbar').hidden=!document.body.classList.contains('logged-in')
+}
+function openSheet(r,type){const d=$('resource-sheet'),body=$('resource-sheet-body');$('resource-sheet-title').textContent=name(r);body.replaceChildren(type==='guests'?gcard(r):type==='storage'?scard(r):hostcard(r));if(!d.open)d.showModal()}
+function sheetResult(title,obj){const d=$('resource-sheet'),body=$('resource-sheet-body');$('resource-sheet-title').textContent='操作結果';body.replaceChildren(elem('h3',title),elem('pre',JSON.stringify(obj,null,2)));if(!d.open)d.showModal()}
+function closeSheets(){for(const id of ['resource-sheet','mobile-menu']){const d=$(id);if(d.open)d.close()}}
+$('mobile-more').addEventListener('click',()=>{$('mobile-menu').showModal()});
+$('mobile-menu-close').addEventListener('click',()=>$('mobile-menu').close());
+$('mobile-manage').addEventListener('click',()=>{closeSheets();choose('manage')});
+$('mobile-refresh').addEventListener('click',()=>{closeSheets();update()});
+$('mobile-theme').addEventListener('click',()=>{$('theme').click();closeSheets()});
+$('mobile-logout').addEventListener('click',()=>{closeSheets();$('logout').click()});
+$('quick-refresh').addEventListener('click',()=>update());
+$('quick-open').addEventListener('click',()=>{const r=quickRows.find(x=>quickKey(x,quickType)===$('quick-target').value);if(r)openSheet(r,quickType)});
+$('resource-sheet-close').addEventListener('click',()=>$('resource-sheet').close());
+matchMedia('(max-width: 850px)').addEventListener('change',e=>{if(!e.matches)closeSheets()});
+
+call('/session').then(s=>s.authenticated?showConsole():showLogin()).catch(e=>{$('login-error').textContent=e.message;showLogin()});
+setInterval(()=>{if(!$('console').hidden&&tab==='overview'&&!$('confirm').open&&!$('detail')&&!$('selected-resource')&&!$('resource-sheet').open&&!$('mobile-menu').open)update()},60000);

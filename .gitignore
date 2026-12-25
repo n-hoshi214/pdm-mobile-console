@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.env
+*.pem
+*.key
+*.crt
+apidoc.js
+*.log
+metadata/
+local-config/
