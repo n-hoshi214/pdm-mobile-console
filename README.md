@@ -1,5 +1,7 @@
 # PDM Mobile Console
 
+<img src="docs/pmc-logo.svg" alt="PMC diamond logo" width="72">
+
 A compact, mobile-first companion web UI for **Proxmox Datacenter Manager (PDM)**. It puts the resource selector, navigation and VM/LXC actions at the bottom of a phone screen, and retains a desktop administration layout.
 
 ## Screenshots
