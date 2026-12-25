@@ -41,12 +41,12 @@ input,select,textarea{width:100%;padding:7px 9px;color:var(--text);background:va
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wide{grid-column:1/-1}
 footer{border-top:1px solid var(--line);padding:7px 16px;color:var(--muted);font:10px ui-monospace,monospace}
 dialog{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:3px;max-width:570px;width:92%;padding:16px}dialog::backdrop{background:#0009}dialog form{display:flex;justify-content:flex-end;gap:8px}[hidden]{display:none!important}
-@media(max-width:850px){#console{grid-template-columns:1fr;grid-template-rows:auto auto}#nav{grid-column:1;grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-right:0;border-bottom:1px solid var(--line);padding:0;gap:0}#nav .nav-head{display:none}#nav button,#nav a{padding:8px 5px;border-left:0;border-bottom:2px solid transparent;font-size:12px;text-align:center}#nav button.active{border-left:0;border-bottom-color:var(--accent)}#nav button::before,#nav a::before{width:16px}#nav a{margin-top:0;border-top:0;padding-top:8px;grid-column:1/-1;background:var(--panel2);font-size:11px}#workarea{grid-column:1;grid-row:2;padding:10px 10px 24px}.grid{grid-template-columns:repeat(2,1fr)}.cards{grid-template-columns:1fr}.pair{grid-template-columns:1fr}.welcome{padding-bottom:8px}.resource-table td:first-child{min-width:122px}.desktop-col{display:none}th,td{padding:7px 7px}.resource-table td:last-child button{font-size:11px;padding:5px 7px}header{padding:0 10px}.right{gap:5px}.right button{font-size:11px;padding:4px 6px}.brand small{display:none}.brand strong{font-size:13px}.logo{width:24px;height:23px;font-size:13px}.login{margin:8vh auto}.welcome h1{font-size:15px}}
+@media(max-width:850px), (max-width:1100px) and (max-height:600px){#console{grid-template-columns:1fr;grid-template-rows:auto auto}#nav{grid-column:1;grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-right:0;border-bottom:1px solid var(--line);padding:0;gap:0}#nav .nav-head{display:none}#nav button,#nav a{padding:8px 5px;border-left:0;border-bottom:2px solid transparent;font-size:12px;text-align:center}#nav button.active{border-left:0;border-bottom-color:var(--accent)}#nav button::before,#nav a::before{width:16px}#nav a{margin-top:0;border-top:0;padding-top:8px;grid-column:1/-1;background:var(--panel2);font-size:11px}#workarea{grid-column:1;grid-row:2;padding:10px 10px 24px}.grid{grid-template-columns:repeat(2,1fr)}.cards{grid-template-columns:1fr}.pair{grid-template-columns:1fr}.welcome{padding-bottom:8px}.resource-table td:first-child{min-width:122px}.desktop-col{display:none}th,td{padding:7px 7px}.resource-table td:last-child button{font-size:11px;padding:5px 7px}header{padding:0 10px}.right{gap:5px}.right button{font-size:11px;padding:4px 6px}.brand small{display:none}.brand strong{font-size:13px}.logo{width:24px;height:23px;font-size:13px}.login{margin:8vh auto}.welcome h1{font-size:15px}}
 @media(max-width:400px){header .pill{font-size:10px;padding:2px 4px}.brand strong{font-size:12px}.brand{gap:6px}.resource-table td:first-child{min-width:100px}.resource-table .metric-col{display:none}#nav button{font-size:11px}.right button{font-size:10px}}
 
 /* v3: thumb-first mobile navigation. Desktop navigation remains unchanged. */
 #mobile-more,#quickbar,#mobile-menu,#resource-sheet{display:none}
-@media(max-width:850px){
+@media(max-width:850px), (max-width:1100px) and (max-height:600px){
   body.logged-in header .right #theme,body.logged-in header .right #logout,body.logged-in #refresh{display:none}
   body.logged-in #workarea{padding-bottom:calc(152px + env(safe-area-inset-bottom,0px));grid-row:1}
   body.logged-in #console{grid-template-rows:1fr;min-height:calc(100dvh - 48px)}
@@ -89,14 +89,14 @@ dialog{background:var(--panel);border:1px solid var(--line);color:var(--text);bo
   @media(max-height:520px){body:not(.logged-in) main{align-items:center}body:not(.logged-in) .login{margin:10px auto 50px}}
 }
 
-@media(max-width:850px){#quick-refresh{margin-left:auto}}
+@media(max-width:850px), (max-width:1100px) and (max-height:600px){#quick-refresh{margin-left:auto}}
 
 /* Language selection: desktop header, mobile sign-in and bottom action sheet. */
 .header-language select{margin:0;padding:4px 6px;font-size:12px;min-width:88px;width:auto}
 .login-language{display:none}
 .menu-language{display:flex;flex-direction:column;gap:4px;grid-column:1/-1;margin:2px 0;font-size:12px}
 .menu-language select{margin:0;min-height:44px}
-@media(max-width:850px){.header-language{display:none}.login-language{display:flex;flex-direction:column;gap:4px;margin:12px 0 0}.login-language select{min-height:44px;margin:0}}
+@media(max-width:850px), (max-width:1100px) and (max-height:600px){.header-language{display:none}.login-language{display:flex;flex-direction:column;gap:4px;margin:12px 0 0}.login-language select{min-height:44px;margin:0}}
 
 /* Native console: full-screen mobile viewer, controls within thumb reach. */
 #terminal-dialog{padding:0;border:1px solid var(--line);border-radius:5px;width:min(1080px,96vw);height:min(820px,94dvh);max-height:94dvh;max-width:96vw;overflow:hidden;background:var(--panel)}
@@ -114,12 +114,12 @@ dialog{background:var(--panel);border:1px solid var(--line);color:var(--text);bo
 .terminal-buttons a{border:1px solid var(--line);border-radius:3px;color:var(--text);background:var(--panel2);text-decoration:none}
 .terminal-buttons #terminal-close{grid-column:-2/-1}
 #terminal-dialog [hidden]{display:none!important}
-@media(max-width:850px){#terminal-dialog{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-height:100dvh;max-width:100vw;border:0;border-radius:0}.terminal-controls{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}.terminal-head{padding-top:calc(9px + env(safe-area-inset-top,0px))}}
+@media(max-width:850px), (max-width:1100px) and (max-height:600px){#terminal-dialog{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-height:100dvh;max-width:100vw;border:0;border-radius:0}.terminal-controls{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}.terminal-head{padding-top:calc(9px + env(safe-area-inset-top,0px))}}
 
 html:has(#terminal-dialog[open]){overflow:hidden}
 .terminal-demo p{color:#ddd}
 .terminal-demo pre{background:#161b18;border-color:#405247;color:#a9ceaa}
-@media(max-width:850px){#terminal-dialog{width:100%;max-width:100%}}
+@media(max-width:850px), (max-width:1100px) and (max-height:600px){#terminal-dialog{width:100%;max-width:100%}}
 
 #terminal-dialog[data-mode="login"] #terminal-reconnect{grid-column:1/3}
 
@@ -130,7 +130,7 @@ html:has(#terminal-dialog[open]){overflow:hidden}
   word-break:normal;line-height:1.25;text-align:center;
 }
 .terminal-buttons button,.terminal-buttons a{min-height:44px;height:auto;padding:7px 8px}
-@media(max-width:850px){
+@media(max-width:850px), (max-width:1100px) and (max-height:600px){
   button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
   body.logged-in #nav button{min-width:0;overflow-wrap:anywhere}
   #quickbar #quick-open{flex:0 1 auto;max-width:42%;min-width:0;white-space:normal;line-height:1.25}
@@ -140,4 +140,60 @@ html:has(#terminal-dialog[open]){overflow:hidden}
   .terminal-buttons button,.terminal-buttons a{font-size:12px;min-height:44px}
   #terminal-dialog[data-mode="login"] #terminal-reconnect{grid-column:1/-1}
   #terminal-dialog .terminal-buttons #terminal-close{grid-column:-2/-1}
+}
+
+/* Responsive, device-independent handheld layout. CSS pixels, not model names. */
+@media (max-width:850px), (max-width:1100px) and (max-height:600px){
+  :root{
+    --mobile-nav-height:72px;
+    --mobile-quick-height:59px;
+    --edge-left:max(10px,env(safe-area-inset-left,0px));
+    --edge-right:max(10px,env(safe-area-inset-right,0px));
+    --edge-bottom:env(safe-area-inset-bottom,0px);
+  }
+  body{min-height:100dvh}
+  header{height:auto;min-height:48px;padding:env(safe-area-inset-top,0px) var(--edge-right) 0 var(--edge-left);gap:8px}
+  header .brand{flex:1;min-width:0}
+  header .brand>div{min-width:0}
+  header .brand strong{line-height:1.2;overflow-wrap:anywhere}
+  header .logo{flex:none}
+  header .right{flex:none;max-width:45%}
+  header .right .pill{white-space:normal;overflow-wrap:anywhere}
+  body.logged-in #nav{height:calc(var(--mobile-nav-height) + var(--edge-bottom));padding:0 max(3px,env(safe-area-inset-right,0px)) var(--edge-bottom) max(3px,env(safe-area-inset-left,0px))}
+  body.logged-in #nav button{min-height:0;height:100%;overflow-wrap:anywhere;padding:4px 2px;gap:3px}
+  #quickbar:not([hidden]){bottom:calc(var(--mobile-nav-height) + var(--edge-bottom));padding:7px var(--edge-right) 7px var(--edge-left);min-height:var(--mobile-quick-height)}
+  #quickbar select{min-width:0;font-size:16px}
+  #quickbar #quick-open{flex:0 1 35%;max-width:42%;min-height:44px}
+  body.logged-in #workarea{padding:10px var(--edge-right) calc(var(--mobile-nav-height) + var(--mobile-quick-height) + 24px + var(--edge-bottom)) var(--edge-left)}
+  body.logged-in footer{padding-bottom:calc(var(--mobile-nav-height) + var(--mobile-quick-height) + 14px + var(--edge-bottom))}
+  .welcome>div,.sectionhead>*,.row>*{min-width:0;overflow-wrap:anywhere}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid .value{overflow-wrap:anywhere;font-size:clamp(16px,5vw,23px)}
+  .cards,.pair{grid-template-columns:minmax(0,1fr)}
+  .tablewrap{max-width:100%;overscroll-behavior-inline:contain}
+  .sheet-head,.sheet-body,.sheet-actions{padding-left:var(--edge-left);padding-right:var(--edge-right)}
+  .sheet-head h2{min-width:0;overflow-wrap:anywhere}
+  .sheet-actions,#mobile-menu .sheet-body,#confirm form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #mobile-menu[open],#resource-sheet[open],#confirm[open]{max-height:calc(90dvh - var(--edge-bottom))}
+  #terminal-dialog{height:100dvh}
+  .terminal-head,.terminal-controls{padding-left:var(--edge-left);padding-right:var(--edge-right)}
+  .terminal-controls{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+  body[data-tab=manage] #workarea form button.primary{bottom:calc(var(--mobile-nav-height) + var(--mobile-quick-height) + var(--edge-bottom))}
+  body:not(.logged-in) #theme{right:var(--edge-right)}
+  body:not(.logged-in) .login{max-width:calc(100% - var(--edge-left) - var(--edge-right))}
+  /* 16px avoids automatic form zoom on small touch screens. */
+  input,select,textarea{font-size:16px}
+}
+/* Short landscape screens retain bottom actions, but reserve room for the viewer. */
+@media (min-width:600px) and (max-width:1100px) and (max-height:600px){
+  :root{--mobile-nav-height:48px}
+  body.logged-in #nav button{flex-direction:row;font-size:11px;gap:4px}
+  body.logged-in #nav button[data-tab=storage]{font-size:10px}
+  #quickbar #quick-open{flex:0 1 auto}
+  .terminal-buttons{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #terminal-dialog[data-mode="login"] #terminal-reconnect{grid-column:1/4}
+  .terminal-head{padding-top:calc(5px + env(safe-area-inset-top,0px));padding-bottom:5px}
+  .terminal-head h2{font-size:14px}
+  .terminal-controls{padding-top:5px}
+  .terminal-controls p{margin-bottom:4px}
 }
