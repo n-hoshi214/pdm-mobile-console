@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), view=$('view');
 let schema=[],groups=[],remoteStatus=[],summary={},tasks=[],tab='overview',busy=false;
-let demoMode=false, pdmUiUrl='', terminalUrl='';
+let demoMode=false, pdmUiUrl='', terminalUrl='', terminalLabel='', terminalHint='', terminalLoginMode=false;
 
 // UI translations are separate from API data and use exact string keys.
 const EN = Object.freeze({
@@ -140,7 +140,13 @@ const EN = Object.freeze({
   "標準PDMのURLが設定されていません。": "The native PDM URL is not configured.",
   "この対象のコンソールは使用できません。": "The console is unavailable for this resource.",
   "接続対象": "Target",
-  "模擬コンソール": "Demo console"
+  "模擬コンソール": "Demo console",
+  "PMC内でPDMにログイン": "Sign in to PDM here",
+  "公式PDMログイン": "Official PDM sign-in",
+  "ターミナルに戻る": "Return to terminal",
+  "公式PDMのログインが完了したら、下の「ターミナルに戻る」を押してください。": "After signing in to the official PDM, tap Return to terminal below.",
+  "模擬ログイン画面です。認証情報は入力しないでください。": "Simulated sign-in screen. Do not enter credentials.",
+  "公式PDMへログインが必要な場合は、下のボタンでPMC内にログイン画面を表示できます。権限は公式PDMに従います。": "If sign-in is required, open the official PDM login here using the button below. PDM enforces your permissions."
 });
 let language = /^ja(?:-|$)/i.test(navigator.language || '') ? 'ja' : 'en';
 try {const saved=localStorage.getItem('pdm-mobile-console-language');if(saved==='ja'||saved==='en')language=saved}catch(e){}
@@ -226,25 +232,59 @@ function openTerminal(target,label,graphical=false){
  let url;
  try{url=makeConsoleUrl(demoMode?'https://demo.example.invalid/':pdmUiUrl,target,graphical)}catch(e){error(tr('この対象のコンソールは使用できません。'));return}
  closeSheets();
- const d=$('terminal-dialog'),frame=$('terminal-frame'),login=$('terminal-login'),external=$('terminal-external'),reconnect=$('terminal-reconnect');
- $('terminal-title').textContent=label;
+ const d=$('terminal-dialog'),frame=$('terminal-frame');
+ terminalLabel=label;
+ terminalHint=demoMode?tr('これは模擬コンソールです。実環境への接続やコマンド実行はありません。'):tr('公式PDMへログインが必要な場合は、下のボタンでPMC内にログイン画面を表示できます。権限は公式PDMに従います。')+(target.kind==='qemu'&&!graphical?' '+tr('VMのシリアルコンソールにはゲストのシリアルポート設定が必要です。'):'');
  $('terminal-target').textContent=target.remote+' / '+(target.kind==='pbs-node'?'localhost':target.node)+(target.vmid?' / '+target.vmid:'');
- $('terminal-hint').textContent=demoMode?tr('これは模擬コンソールです。実環境への接続やコマンド実行はありません。'):tr('公式PDMにログインしてから再接続してください。権限は公式PDMに従います。')+(target.kind==='qemu'&&!graphical?' '+tr('VMのシリアルコンソールにはゲストのシリアルポート設定が必要です。'):'');
- for(const e of [login,external,reconnect])e.hidden=demoMode;
  frame.hidden=demoMode;$('terminal-demo').hidden=!demoMode;
  terminalUrl=demoMode?'':url;
- if(demoMode){$('terminal-demo-target').textContent=tr('接続対象')+': '+$('terminal-target').textContent+'\n'+label}
- else{login.href=pdmUiUrl;external.href=url;frame.src=url}
+ showTerminalView();
  if(!d.open)d.showModal();
 }
+function showTerminalView(){
+ if(!terminalLabel)return;
+ terminalLoginMode=false;const d=$('terminal-dialog');
+ d.dataset.mode='terminal';
+ $('terminal-title').textContent=terminalLabel;
+ $('terminal-hint').textContent=terminalHint;
+ $('terminal-login').hidden=false;
+ $('terminal-reconnect').hidden=demoMode;
+ $('terminal-reconnect').textContent=tr('再接続');
+ $('terminal-external').hidden=demoMode;
+ if(demoMode){
+   $('terminal-demo-message').textContent=tr('これは模擬コンソールです。実環境への接続やコマンド実行はありません。');
+   $('terminal-demo-target').textContent=tr('接続対象')+': '+$('terminal-target').textContent+'\n'+terminalLabel;
+ }else{
+   $('terminal-external').href=terminalUrl;$('terminal-frame').src=terminalUrl;
+ }
+}
+function showTerminalLogin(){
+ if(!terminalLabel||(!demoMode&&!pdmUiUrl))return;
+ terminalLoginMode=true;$('terminal-dialog').dataset.mode='login';
+ $('terminal-title').textContent=tr('公式PDMログイン');
+ $('terminal-hint').textContent=demoMode?tr('模擬ログイン画面です。認証情報は入力しないでください。'):tr('公式PDMのログインが完了したら、下の「ターミナルに戻る」を押してください。');
+ $('terminal-login').hidden=true;
+ $('terminal-reconnect').hidden=false;
+ $('terminal-reconnect').textContent=tr('ターミナルに戻る');
+ if(demoMode){
+   $('terminal-demo-message').textContent=tr('模擬ログイン画面です。認証情報は入力しないでください。');
+   $('terminal-demo-target').textContent=tr('公式PDMログイン');
+ }else{
+   // The browser navigates within the trusted native PDM origin. PMC never reads the form or cookies.
+   $('terminal-external').href=pdmUiUrl;$('terminal-frame').src=pdmUiUrl;
+ }
+}
+function resetTerminal(){
+ terminalUrl='';terminalLabel='';terminalHint='';terminalLoginMode=false;
+ $('terminal-frame').removeAttribute('src');$('terminal-external').removeAttribute('href');
+}
 function closeTerminal(){
- const d=$('terminal-dialog');
- if(d.open)d.close();
- terminalUrl='';$('terminal-frame').removeAttribute('src');$('terminal-login').removeAttribute('href');$('terminal-external').removeAttribute('href');
+ const d=$('terminal-dialog');if(d.open)d.close();resetTerminal();
 }
 $('terminal-close').addEventListener('click',closeTerminal);
-$('terminal-dialog').addEventListener('close',()=>{terminalUrl='';$('terminal-frame').removeAttribute('src');$('terminal-login').removeAttribute('href');$('terminal-external').removeAttribute('href')});
-$('terminal-reconnect').addEventListener('click',()=>{if(terminalUrl)$('terminal-frame').src=terminalUrl});
+$('terminal-dialog').addEventListener('close',resetTerminal);
+$('terminal-login').addEventListener('click',showTerminalLogin);
+$('terminal-reconnect').addEventListener('click',()=>{if(terminalLoginMode)showTerminalView();else if(terminalUrl)$('terminal-frame').src=terminalUrl});
 function terminalButton(label,target,graphical=false){
  const b=button(label,()=>openTerminal(target,label,graphical),'primary terminal-launch');
  b.disabled=!demoMode&&!pdmUiUrl;

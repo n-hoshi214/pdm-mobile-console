@@ -120,3 +120,5 @@ html:has(#terminal-dialog[open]){overflow:hidden}
 .terminal-demo p{color:#ddd}
 .terminal-demo pre{background:#161b18;border-color:#405247;color:#a9ceaa}
 @media(max-width:850px){#terminal-dialog{width:100%;max-width:100%}}
+
+#terminal-dialog[data-mode="login"] #terminal-reconnect{grid-column:1/3}

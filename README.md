@@ -26,7 +26,7 @@ Choose **English** or **日本語** from the Actions menu at the bottom on mobil
 
 ## Native consoles (PMC)
 
-The console opens the official PDM viewer inside a full-screen dialog, with an optional separate-tab view. It does not run arbitrary commands itself, proxy a raw shell API, or store SSH keys. PDM's own authentication and `Sys.Console` checks remain in effect. The native PDM UI requires its own sign-in. A QEMU serial console requires a configured serial port; noVNC provides the graphical console.
+The console opens the official PDM viewer inside a full-screen dialog, with an optional separate-tab view. It does not run arbitrary commands itself, proxy a raw shell API, or store SSH keys. PDM's own authentication and `Sys.Console` checks remain in effect. The native PDM UI requires its own sign-in. Tap **Sign in to PDM here** in the terminal dialog, authenticate in the embedded official PDM page, then tap **Return to terminal**. PMC does not read the embedded login form, passwords or native PDM cookies. A QEMU serial console requires a configured serial port; noVNC provides the graphical console.
 
 Set `PDM_UI_URL` to a trusted HTTPS native PDM endpoint, preferably a separate same-site origin accessible only on your private management network. Configure a trusted reverse proxy that supports WebSockets and verifies the PDM upstream certificate. If you embed the viewer, keep the native viewer's frame policy restricted to the PMC origin. No credential is passed in the viewer URL. The application restricts iframe sources to the configured native PDM origin. The demo shows simulated console targets without opening any connection.
 
