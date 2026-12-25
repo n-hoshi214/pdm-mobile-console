@@ -214,3 +214,11 @@ html:has(#terminal-dialog[open]){overflow:hidden}
 .logo .pmc-neutral{stroke:#e5e8ec}
 html[data-theme=light] .logo .pmc-accent{stroke:#48779c}
 html[data-theme=light] .logo .pmc-neutral{stroke:#394651}
+
+/* Separate logical PVE storages and PBS datastores without cramped mobile cards. */
+.overview-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.overview-grid .card{min-width:0;overflow-wrap:anywhere}
+@media(max-width:850px),(max-width:1100px) and (max-height:600px){
+ .overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .overview-grid .card:last-child{grid-column:1/-1}
+}

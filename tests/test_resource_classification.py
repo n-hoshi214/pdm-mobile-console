@@ -17,11 +17,18 @@ const pbs={type:'pbs-node',node:'localhost',remote:'backup-server',status:'onlin
 const pdm={type:'pve-lxc',vmid:106,name:'demo-pdm',status:'running'};
 const pbsVM={type:'pve-qemu',vmid:105,name:'demo-pbs-vm',status:'running'};
 const datastore={type:'pbs-datastore',name:'demo-datastore'};
-const all=()=>[pve,pbs,pdm,pbsVM,datastore];
+const local1={type:'pve-storage',storage:'local',node:'demo-node',remote:'demo-pve',shared:false};
+const local2={...local1,node:'demo-node-2'};
+const shared1={type:'pve-storage',storage:'backup',node:'demo-node',remote:'demo-pve',shared:true};
+const shared2={...shared1,node:'demo-node-2'};
+const sharedElsewhere={...shared1,remote:'other-pve'};
+const all=()=>[pve,pbs,pdm,pbsVM,datastore,local1,local2,shared1,shared2,sharedElsewhere];
 assert.deepEqual(all().filter(host),[pve]);
 assert.deepEqual(all().filter(pbsNode),[pbs]);
 assert.deepEqual(all().filter(guest),[pdm,pbsVM]);
-assert.deepEqual(all().filter(store),[datastore]);
+assert.deepEqual(all().filter(store),[datastore,local1,local2,shared1,shared2,sharedElsewhere]);
+assert.equal(pveStorageCount(all()),4);
+assert.equal(name(local1),'local');assert.equal(name(datastore),'demo-datastore');
 assert(host({type:'node',remote:'demo-pve'}));
 assert(!host({type:'node',remote:'pbs'}));
 assert(pbsNode({type:'node',remote:'pbs'}));
@@ -35,10 +42,12 @@ const fillQuick=(rows,type)=>quick={rows,type};
 render();
 assert.equal(calls.find(c=>c.label==='仮想化ホスト').value,1);
 assert.equal(calls.find(c=>c.label==='VM / LXC').value,2);
+assert.equal(calls.find(c=>c.label==='PVEストレージ').value,4);
+assert.equal(calls.find(c=>c.label==='PBSデータストア').value,1);
 assert.deepEqual(calls.find(c=>c.type==='hosts').rows,[pve]);
 assert.deepEqual(quick.rows,[pve]);
 tab='hosts';render();assert.deepEqual(calls.find(c=>c.type==='hosts').rows,[pve]);assert.deepEqual(quick.rows,[pve]);
-tab='storage';render();assert.deepEqual(calls.find(c=>c.type==='hosts').rows,[pbs]);assert.deepEqual(calls.find(c=>c.type==='storage').rows,[datastore]);assert.deepEqual(quick.rows,[pbs,datastore]);
+tab='storage';render();assert.deepEqual(calls.find(c=>c.type==='hosts').rows,[pbs]);assert.deepEqual(calls.filter(c=>c.type==='storage').map(c=>c.rows),[[local1,local2,shared1,shared2,sharedElsewhere],[datastore]]);assert.deepEqual(quick.rows,[pbs,datastore,local1,local2,shared1,shared2,sharedElsewhere]);
 """
         subprocess.run(['node','-e',script],check=True)
 
