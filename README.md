@@ -4,23 +4,24 @@ A compact, mobile-first companion web UI for **Proxmox Datacenter Manager (PDM)*
 
 ## Screenshots
 
-Actual interface captured in demo mode. All displayed nodes, guests and task data are synthetic.
+English mobile interface captured in demo mode. All displayed nodes, guests and task data are synthetic.
 
 ### Mobile (one-handed layout)
 
 <img src="docs/screenshots/mobile.png" alt="Mobile dashboard with bottom navigation and action controls" width="320">
 
-### Desktop
-
-![Desktop dashboard with resource overview and node health](docs/screenshots/desktop.png)
-
 ## Features
 - PDM resource overview, nodes, VM/LXC, storage, PBS and task history
 - Guest status, power operations, supported configuration changes, migration and snapshots
 - Bottom navigation and action sheets for one-handed use, light/dark themes
+- English and Japanese interface; browser language is detected initially and the chosen language is saved locally
 - Existing PDM authentication, user-specific permissions and server-side operation confirmation
 
 This is an independent companion, not an official Proxmox product. The existing PDM interface remains available for functions this console does not expose (including authentication administration, shell and console). It has been developed against PDM 1.2.1; compatibility with other versions requires validation.
+
+## Language
+
+Choose **English** or **日本語** from the Actions menu at the bottom on mobile, or the language selector in the desktop header. The choice is retained on this device. PDM-provided API descriptions and raw response data are displayed as provided.
 
 ## Local development (no live PDM)
 

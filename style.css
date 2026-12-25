@@ -90,3 +90,10 @@ dialog{background:var(--panel);border:1px solid var(--line);color:var(--text);bo
 }
 
 @media(max-width:850px){#quick-refresh{margin-left:auto}}
+
+/* Language selection: desktop header, mobile sign-in and bottom action sheet. */
+.header-language select{margin:0;padding:4px 6px;font-size:12px;min-width:88px;width:auto}
+.login-language{display:none}
+.menu-language{display:flex;flex-direction:column;gap:4px;grid-column:1/-1;margin:2px 0;font-size:12px}
+.menu-language select{margin:0;min-height:44px}
+@media(max-width:850px){.header-language{display:none}.login-language{display:flex;flex-direction:column;gap:4px;margin:12px 0 0}.login-language select{min-height:44px;margin:0}}
