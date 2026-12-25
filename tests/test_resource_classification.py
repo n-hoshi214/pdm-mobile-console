@@ -28,6 +28,16 @@ assert.deepEqual(all().filter(pbsNode),[pbs]);
 assert.deepEqual(all().filter(guest),[pdm,pbsVM]);
 assert.deepEqual(all().filter(store),[datastore,local1,local2,shared1,shared2,sharedElsewhere]);
 assert.equal(pveStorageCount(all()),4);
+const grouped=groupStorage(all());
+assert.equal(grouped.length,4);
+assert.deepEqual(grouped.slice(0,2),[local1,local2]);
+assert.deepEqual(grouped[2].storageNodes,[shared1,shared2]);
+assert.deepEqual(grouped[3].storageNodes,[sharedElsewhere]);
+assert.equal(grouped[2].node,undefined);
+const capacities=groupStorage([{...shared1,status:'offline',disk:10,maxdisk:100},{...shared2,status:'available',disk:20,maxdisk:100}]);
+assert.equal(capacities.length,1);assert.equal(capacities[0].status,'mixed');
+assert.equal(capacities[0].disk,20);assert.equal(capacities[0].maxdisk,100);
+assert.equal(capacities[0].capacityNode,shared2.node);
 assert.equal(name(local1),'local');assert.equal(name(datastore),'demo-datastore');
 assert(host({type:'node',remote:'demo-pve'}));
 assert(!host({type:'node',remote:'pbs'}));
@@ -47,7 +57,7 @@ assert.equal(calls.find(c=>c.label==='PBSデータストア').value,1);
 assert.deepEqual(calls.find(c=>c.type==='hosts').rows,[pve]);
 assert.deepEqual(quick.rows,[pve]);
 tab='hosts';render();assert.deepEqual(calls.find(c=>c.type==='hosts').rows,[pve]);assert.deepEqual(quick.rows,[pve]);
-tab='storage';render();assert.deepEqual(calls.find(c=>c.type==='hosts').rows,[pbs]);assert.deepEqual(calls.filter(c=>c.type==='storage').map(c=>c.rows),[[local1,local2,shared1,shared2,sharedElsewhere],[datastore]]);assert.deepEqual(quick.rows,[pbs,datastore,local1,local2,shared1,shared2,sharedElsewhere]);
+tab='storage';render();assert.deepEqual(calls.find(c=>c.type==='hosts').rows,[pbs]);assert.deepEqual(calls.filter(c=>c.type==='storage').map(c=>c.rows),[grouped,[datastore]]);assert.deepEqual(quick.rows,[pbs,datastore,...grouped]);
 """
         subprocess.run(['node','-e',script],check=True)
 

@@ -15,7 +15,7 @@ English mobile interface captured in demo mode. All displayed nodes, guests and 
 <img src="docs/screenshots/mobile.png" alt="Mobile dashboard with bottom navigation and action controls" width="320">
 
 ## Features
-- PDM resource overview, PVE nodes only in Hosts, VM/LXC, storage, separate PBS servers and datastores, and task history (shared PVE storage counted once per remote; per-node registrations retained for status and actions)
+- PDM resource overview, PVE nodes only in Hosts, VM/LXC, storage, separate PBS servers and datastores, and task history (shared PVE storage displayed once per remote, with per-node status and actions in its details)
 - 10-second automatic status refresh in monitoring views while visible; paused during editing, detail dialogs, native console and advanced actions. Data freshness follows PDM's collection/cache interval.
 - Guest status, power operations, supported configuration changes, migration and snapshots
 - Bottom navigation and action sheets for one-handed use, light/dark themes
@@ -85,7 +85,7 @@ MIT. See [LICENSE](LICENSE).
 
 ### 主な機能
 
-- PDM のリソース概要、PVE ノードのみのホスト一覧、VM / LXC、ストレージ、独立した PBS サーバー・データストア一覧、タスク履歴の表示（共有 PVE ストレージはリモートごとに1件として集計し、ノードごとの登録は状態確認・操作用に保持）
+- PDM のリソース概要、PVE ノードのみのホスト一覧、VM / LXC、ストレージ、独立した PBS サーバー・データストア一覧、タスク履歴の表示（共有 PVE ストレージはリモートごとに1件として表示し、各ノードの状態確認・操作は詳細画面に集約）
 - 監視画面を表示している間は 10 秒ごとに自動更新。入力中、詳細ダイアログ、ターミナル、詳細操作画面では一時停止します（データの鮮度は PDM 側の収集・キャッシュ間隔に依存します）
 - ゲストの状態確認、起動・停止、対応する設定の変更、移行、スナップショット管理
 - 片手操作を重視した下部ナビゲーションと操作メニュー、ライト / ダークテーマ
