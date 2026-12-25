@@ -40,6 +40,8 @@ const EN = Object.freeze({
   "ゲスト検索": "Search guests",
   "概要": "Overview",
   "ホスト一覧": "Hosts",
+  "PBSサーバー": "PBS servers",
+  "仮想化ホスト": "PVE nodes",
   "VM / LXC 一覧": "VM / LXC list",
   "ストレージ / PBS": "Storage / PBS",
   "タスク履歴": "Task history",
@@ -253,7 +255,8 @@ async function api(op,params={},confirm){return (await call('/api',{operation:op
 function all(){return groups.flatMap(g=>(g.resources||[]).map(r=>({...r,remote:g.remote})))}
 const kind=r=>(r.type||r['instance-type']||(r.vmid?(String(r.id).includes('lxc')?'pve-lxc':'pve-qemu'):r.storage?'pve-storage':r.maxcpu!==undefined?(r.remote==='pbs'?'pbs-node':'pve-node'):r.remote==='pbs'&&r.maxdisk!==undefined?'pbs-datastore':'')).toLowerCase();
 const guest=r=>['qemu','lxc','pve-qemu','pve-lxc'].includes(kind(r))||!!r.vmid;
-const host=r=>['node','pve-node','pbs-node'].includes(kind(r));
+const pbsNode=r=>kind(r)==='pbs-node'||(kind(r)==='node'&&r.remote==='pbs');
+const host=r=>['node','pve-node'].includes(kind(r))&&!pbsNode(r);
 const store=r=>['storage','datastore','pve-storage','pbs-datastore'].includes(kind(r));
 const name=r=>r.name||r.node||r.storage||r.datastore||r.hostname||r.id||'—';
 function heading(title){return elem('h2',title)}
@@ -366,7 +369,7 @@ function terminalButton(label,target,graphical=false){
  return b;
 }
 function hostTerminal(r){
- const isPbs=kind(r)==='pbs-node'||r.remote==='pbs';
+ const isPbs=pbsNode(r);
  return terminalButton(isPbs?tr('PBSシェル'):tr('ホストシェル'),{kind:isPbs?'pbs-node':'pve-node',remote:r.remote,node:r.node||name(r)});
 }
 function guestTerminals(r){
@@ -378,7 +381,7 @@ function guestTerminals(r){
 function supportedAction(label,op,p,run=detail,cls){
  const b=button(label,()=>run(op,p),cls);b.disabled=!entry(op);return b;
 }
-function hostcard(r){const c=elem('div',undefined,'card');let p=pct(r.cpu),m=pct(r.mem,number(r.maxmem));add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status)),elem('div',r.remote,'muted'),bar('CPU',p,p.toFixed(1)+'%'),bar(tr('メモリ'),m,size(r.mem)+' / '+size(r.maxmem)));if(r.maxdisk)add(c,bar(tr('ストレージ'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');add(a,hostTerminal(r));if(kind(r).includes('pbs')||r.remote==='pbs'){add(a,button(tr('詳細'),()=>detail('GET /pbs/remotes/{remote}/status',{remote:r.remote})),supportedAction(tr('更新一覧'),'GET /pbs/remotes/{remote}/nodes/{node}/apt/update',{remote:r.remote,node:'localhost'}),supportedAction(tr('更新情報を取得'),'POST /pbs/remotes/{remote}/nodes/{node}/apt/update',{remote:r.remote,node:'localhost'},mutate),supportedAction(tr('ホスト電源操作'),'POST /pbs/remotes/{remote}/status',{remote:r.remote},openManage,'danger'))}else{let params={remote:r.remote,node:r.node||name(r)};add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/status',params)),button(tr('ネットワーク'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/network',params)),button(tr('更新情報'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/apt/update',params)),button(tr('履歴'),()=>metric('GET /pve/remotes/{remote}/nodes/{node}/rrddata',params)),supportedAction(tr('更新情報を取得'),'POST /pve/remotes/{remote}/nodes/{node}/apt/update',params,mutate),supportedAction(tr('ファイアウォール'),'GET /pve/remotes/{remote}/nodes/{node}/firewall/options',params),supportedAction(tr('ホスト電源操作'),'POST /pve/remotes/{remote}/nodes/{node}/status',params,openManage,'danger'))}add(c,a);return c}
+function hostcard(r){const c=elem('div',undefined,'card');let p=pct(r.cpu),m=pct(r.mem,number(r.maxmem));add(c,add(elem('div',undefined,'row'),elem('h3',name(r)),badge(r.status)),elem('div',r.remote,'muted'),bar('CPU',p,p.toFixed(1)+'%'),bar(tr('メモリ'),m,size(r.mem)+' / '+size(r.maxmem)));if(r.maxdisk)add(c,bar(tr('ストレージ'),pct(r.disk,r.maxdisk),size(r.disk)+' / '+size(r.maxdisk)));const a=elem('div',undefined,'actions');add(a,hostTerminal(r));if(pbsNode(r)){add(a,button(tr('詳細'),()=>detail('GET /pbs/remotes/{remote}/status',{remote:r.remote})),supportedAction(tr('更新一覧'),'GET /pbs/remotes/{remote}/nodes/{node}/apt/update',{remote:r.remote,node:'localhost'}),supportedAction(tr('更新情報を取得'),'POST /pbs/remotes/{remote}/nodes/{node}/apt/update',{remote:r.remote,node:'localhost'},mutate),supportedAction(tr('ホスト電源操作'),'POST /pbs/remotes/{remote}/status',{remote:r.remote},openManage,'danger'))}else{let params={remote:r.remote,node:r.node||name(r)};add(a,button(tr('状態'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/status',params)),button(tr('ネットワーク'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/network',params)),button(tr('更新情報'),()=>detail('GET /pve/remotes/{remote}/nodes/{node}/apt/update',params)),button(tr('履歴'),()=>metric('GET /pve/remotes/{remote}/nodes/{node}/rrddata',params)),supportedAction(tr('更新情報を取得'),'POST /pve/remotes/{remote}/nodes/{node}/apt/update',params,mutate),supportedAction(tr('ファイアウォール'),'GET /pve/remotes/{remote}/nodes/{node}/firewall/options',params),supportedAction(tr('ホスト電源操作'),'POST /pve/remotes/{remote}/nodes/{node}/status',params,openManage,'danger'))}add(c,a);return c}
 function sg(r){return kind(r).includes('lxc')?'lxc':'qemu'}
 function base(r){return '/pve/remotes/{remote}/'+sg(r)+'/{vmid}'}
 function par(r){return {remote:r.remote,vmid:r.vmid||String(r.id).split('/').at(-1),node:r.node}}
@@ -413,20 +416,20 @@ function resourceTable(rows,type){
  list(filtered());return wrap
 }
 function render(){
- view.replaceChildren();const rs=all(),hs=rs.filter(host),gs=rs.filter(guest),ss=rs.filter(store);
+ view.replaceChildren();const rs=all(),hs=rs.filter(host),gs=rs.filter(guest),ss=rs.filter(store),bs=rs.filter(pbsNode);
  const titles={overview:tr('概要'),hosts:tr('ホスト一覧'),guests:tr('VM / LXC 一覧'),storage:tr('ストレージ / PBS'),tasks:tr('タスク履歴'),manage:tr('詳細操作')};
  $('page-title').textContent=titles[tab];$('breadcrumb').textContent='DATACENTER / '+tab.toUpperCase();
  if(tab==='overview'){
   const g=elem('div',undefined,'grid');
-  add(g,stats(tr('管理リモート'),groups.length,remoteStatus.filter(r=>r.status==='Good').length+tr(' 正常')),stats(tr('ホスト'),hs.length,hs.filter(r=>r.status==='online'||kind(r).includes('pbs')&&!r.error).length+tr(' オンライン')),stats('VM / LXC',gs.length,gs.filter(r=>r.status==='running').length+tr(' 稼働')),stats(tr('ストレージ'),ss.length,tr('PBSを含む')));
+  add(g,stats(tr('管理リモート'),groups.length,remoteStatus.filter(r=>r.status==='Good').length+tr(' 正常')),stats(tr('仮想化ホスト'),hs.length,hs.filter(r=>r.status==='online').length+tr(' オンライン')),stats('VM / LXC',gs.length,gs.filter(r=>r.status==='running').length+tr(' 稼働')),stats(tr('ストレージ'),ss.length,tr('PBSを含む')));
   add(view,g,section(tr('接続状態')),remoteTable(),section(tr('ホスト一覧')),resourceTable(hs,'hosts'),section(tr('最近のタスク')),taskTable(tasks.slice(0,8)))
  }
  if(tab==='hosts')add(view,section(tr('ホスト一覧 (')+hs.length+')'),resourceTable(hs,'hosts'));
  if(tab==='guests')add(view,section(tr('ゲスト一覧 (')+gs.length+')'),resourceTable(gs,'guests'));
- if(tab==='storage')add(view,section(tr('ストレージ / PBS (')+ss.length+')'),resourceTable(ss,'storage'),section(tr('バックアップタスク')),taskTable(tasks.filter(t=>/backup|vzdump|verify|garbage|prune|sync/i.test(t.worker_type||''))));
+ if(tab==='storage')add(view,section(tr('PBSサーバー')),resourceTable(bs,'hosts'),section(tr('ストレージ / PBS (')+ss.length+')'),resourceTable(ss,'storage'),section(tr('バックアップタスク')),taskTable(tasks.filter(t=>/backup|vzdump|verify|garbage|prune|sync/i.test(t.worker_type||''))));
  if(tab==='tasks')add(view,section(tr('最新タスク（最大50件）')),taskTable(tasks),button(tr('更新候補の一覧'),()=>detail('GET /remotes/updates/summary',{})));
  if(tab==='manage')renderManage();
- document.body.dataset.tab=tab;updateConnectionText();fillQuick(tab==='guests'?gs:tab==='storage'?ss:(tab==='hosts'||tab==='overview')?hs:[],tab==='guests'?'guests':tab==='storage'?'storage':'hosts');
+ document.body.dataset.tab=tab;updateConnectionText();fillQuick(tab==='guests'?gs:tab==='storage'?[...bs,...ss]:(tab==='hosts'||tab==='overview')?hs:[],tab==='guests'?'guests':tab==='storage'?'storage':'hosts');
 }
 function initializeTheme(){const theme=$('theme');let mode='dark';try{mode=localStorage.getItem('pdm-mobile-console-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){}function apply(){document.documentElement.dataset.theme=mode;theme.textContent=mode==='dark'?'LIGHT':'DARK';theme.setAttribute('aria-label',mode==='dark'?tr('ライトテーマに変更'):tr('ダークテーマに変更'))}apply();theme.addEventListener('click',()=>{mode=mode==='dark'?'light':'dark';apply();try{localStorage.setItem('pdm-mobile-console-theme',mode)}catch(e){}})}
 initializeTheme();
@@ -535,7 +538,7 @@ function fillQuick(rows,type){
  if(Array.from(sel.options).some(o=>o.value===prev))sel.value=prev;
  const avail=quickRows.length>0;sel.hidden=!avail;$('quick-open').hidden=!avail;$('quickbar').hidden=!document.body.classList.contains('logged-in')
 }
-function openSheet(r,type){const d=$('resource-sheet'),body=$('resource-sheet-body');$('resource-sheet-title').textContent=name(r);body.replaceChildren(type==='guests'?gcard(r):type==='storage'?scard(r):hostcard(r));if(!d.open)d.showModal()}
+function openSheet(r,type){const d=$('resource-sheet'),body=$('resource-sheet-body');$('resource-sheet-title').textContent=name(r);body.replaceChildren(type==='guests'?gcard(r):type==='storage'&&!pbsNode(r)?scard(r):hostcard(r));if(!d.open)d.showModal()}
 function sheetResult(title,obj){const d=$('resource-sheet'),body=$('resource-sheet-body');$('resource-sheet-title').textContent=tr('操作結果');body.replaceChildren(elem('h3',title),elem('pre',JSON.stringify(obj,null,2)));if(!d.open)d.showModal()}
 function closeSheets(){for(const id of ['resource-sheet','mobile-menu']){const d=$(id);if(d.open)d.close()}}
 $('mobile-more').addEventListener('click',()=>{$('mobile-menu').showModal()});
